@@ -1,53 +1,147 @@
+
 package com.kuveru.extraflags.managers;
 
 import com.kuveru.extraflags.ExtraFlagsKuveru;
-import com.kuveru.extraflags.util.Text;
+
+import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldguard.WorldGuard;
-import com.sk89q.worldguard.bukkit.BukkitAdapter;
+import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
+import com.sk89q.worldguard.protection.ApplicableRegionSet;
+import com.sk89q.worldguard.protection.managers.RegionManager;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
-import java.util.*;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 public final class RegionMessageManager {
+
     private final ExtraFlagsKuveru plugin;
-    private final Map<UUID,Set<String>> inside=new HashMap<>();
-    private BukkitTask task;
-    public RegionMessageManager(ExtraFlagsKuveru plugin){this.plugin=plugin;}
-    public void start(){schedule();}
-    public void stop(){if(task!=null)task.cancel();}
-    public void reload(){inside.clear();schedule();}
-    private void schedule(){
-        stop();
-        if(!plugin.getConfig().getBoolean("region-messages.enabled",true))return;
-        long interval=Math.max(2,plugin.getConfig().getLong("region-messages.check-interval-ticks",10));
-        task=Bukkit.getScheduler().runTaskTimer(plugin,this::tick,20,interval);
+    private final MiniMessage miniMessage = MiniMessage.miniMessage();
+
+    private final Map<UUID, String> lastRegion = new HashMap<>();
+
+    public RegionMessageManager(ExtraFlagsKuveru plugin) {
+        this.plugin = plugin;
     }
-    private void tick(){
-        if(!Bukkit.getPluginManager().isPluginEnabled("WorldGuard"))return;
-        for(Player p:Bukkit.getOnlinePlayers()){
-            Set<String> now=new HashSet<>();
-            try{
-                var query=WorldGuard.getInstance().getPlatform().getRegionContainer().createQuery();
-                for(ProtectedRegion region:query.getApplicableRegions(BukkitAdapter.adapt(p.getLocation()))){
-                    String id=region.getId().toLowerCase(Locale.ROOT);
-                    var sec=plugin.getConfig().getConfigurationSection("region-messages.regions."+id);
-                    if(sec==null)continue;
-                    if(!p.getWorld().getName().equals(sec.getString("world",p.getWorld().getName())))continue;
-                    String perm=sec.getString("permission","");
-                    if(perm!=null&&!perm.isBlank()&&!p.hasPermission(perm))continue;
-                    now.add(id);
-                    if(!inside.getOrDefault(p.getUniqueId(),Set.of()).contains(id)){
-                        p.showTitle(net.kyori.adventure.title.Title.title(
-                            Text.component(sec.getString("title","")),
-                            Text.component(sec.getString("subtitle",""))));
-                        Text.sendRaw(p,plugin.getConfig().getString("settings.prefix","")+plugin.getConfig().getString("messages.region-enter","").replace("%region%",id));
-                    }
-                }
-            }catch(Exception ex){plugin.getLogger().fine("WorldGuard region query: "+ex.getMessage());}
-            inside.put(p.getUniqueId(),now);
+
+    public void start() {
+        if (!Bukkit.getPluginManager().isPluginEnabled("WorldGuard")) {
+            plugin.getLogger().warning(
+                    "WorldGuard no está instalado. Los mensajes de regiones están desactivados."
+            );
+            return;
         }
+
+        Bukkit.getScheduler().runTaskTimer(
+                plugin,
+                this::checkPlayers,
+                10L,
+                10L
+        );
+    }
+
+    public void reload() {
+        lastRegion.clear();
+    }
+
+    private void checkPlayers() {
+        if (!plugin.getConfig().getBoolean("region-messages.enabled", true)) {
+            return;
+        }
+
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            String region = getConfiguredRegion(player.getLocation());
+
+            String previous = lastRegion.get(player.getUniqueId());
+
+            if (region == null) {
+                lastRegion.remove(player.getUniqueId());
+                continue;
+            }
+
+            if (!region.equals(previous)) {
+                lastRegion.put(player.getUniqueId(), region);
+                sendRegionMessage(player, region);
+            }
+        }
+    }
+
+    private String getConfiguredRegion(Location location) {
+        if (location.getWorld() == null) {
+            return null;
+        }
+
+        RegionManager manager = WorldGuard.getInstance()
+                .getPlatform()
+                .getRegionContainer()
+                .get(BukkitAdapter.adapt(location.getWorld()));
+
+        if (manager == null) {
+            return null;
+        }
+
+        ApplicableRegionSet regions = manager.getApplicableRegions(
+                BukkitAdapter.asBlockVector(location)
+        );
+
+        ConfigurationSection configured =
+                plugin.getConfig().getConfigurationSection(
+                        "region-messages.regions"
+                );
+
+        if (configured == null) {
+            return null;
+        }
+
+        for (ProtectedRegion region : regions) {
+            String id = region.getId();
+
+            if (configured.isConfigurationSection(id)) {
+                return id;
+            }
+        }
+
+        return null;
+    }
+
+    private void sendRegionMessage(Player player, String region) {
+        String path = "region-messages.regions." + region;
+
+        String title = plugin.getConfig().getString(
+                path + ".title",
+                ""
+        );
+
+        String subtitle = plugin.getConfig().getString(
+                path + ".subtitle",
+                ""
+        );
+
+        if (title.isEmpty() && subtitle.isEmpty()) {
+            return;
+        }
+
+        Component titleComponent = miniMessage.deserialize(title);
+        Component subtitleComponent = miniMessage.deserialize(subtitle);
+
+        player.showTitle(
+                net.kyori.adventure.title.Title.title(
+                        titleComponent,
+                        subtitleComponent
+                )
+        );
+    }
+
+    public void removePlayer(Player player) {
+        lastRegion.remove(player.getUniqueId());
     }
 }
