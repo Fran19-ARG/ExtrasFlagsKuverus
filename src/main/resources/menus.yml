@@ -1,22 +1,410 @@
-# Menú principal. Los slots se configuran desde aquí.
-title: "<gradient:#7B16A8:#D200FF><bold>KUVERU NETWORK</bold></gradient>"
-size: 45
-filler:
-  material: BLACK_STAINED_GLASS_PANE
-  name: " "
-items:
-  rewards:
-    slot: 20
-    material: ENDER_CHEST
-    name: "<gradient:#B51BE3:#E45BFF><bold>TUS RECOMPENSAS</bold></gradient>"
-    lore: ["<gray>Ver y reclamar botines pendientes.", "<yellow>Click para reclamar."]
-  info:
-    slot: 22
-    material: AMETHYST_SHARD
-    name: "<light_purple><bold>INFORMACIÓN</bold>"
-    lore: ["<gray>Consulta tu estado de recompensas."]
-  close:
-    slot: 24
-    material: BARRIER
-    name: "<red><bold>CERRAR"
-    lore: ["<gray>Cerrar este menú."]
+
+# |------------------------------------------------------------------------
+# |                  KUVERU NETWORK · ROLLBACK
+# |                    ExtraFlagsKuveru · Menus
+# |------------------------------------------------------------------------
+# |
+# | Estética: negro · magenta · violeta
+# | Animación: apertura progresiva de los botones
+# | Autor: _Fran19
+# |
+# | Menús:
+# |  - jugadores
+# |  - perfil
+# |  - respaldos
+# |  - historial
+# |  - acciones
+# |  - vista_previa
+# |  - confirmacion
+# |
+# |------------------------------------------------------------------------
+
+rollback:
+  enabled: true
+
+  settings:
+    title-prefix: "&#C83BE6"
+    background: BLACK_STAINED_GLASS_PANE
+    animation:
+      enabled: true
+      interval: 3
+      frames:
+        - BLACK_STAINED_GLASS_PANE
+        - BLACK_STAINED_GLASS_PANE
+        - MAGENTA_STAINED_GLASS_PANE
+        - PURPLE_STAINED_GLASS_PANE
+    sound:
+      open: "ui.button.click"
+      volume: 0.7
+      pitch: 1.2
+
+  # ----------------------------------------------------------------------
+  # JUGADORES
+  # ----------------------------------------------------------------------
+  players:
+    title: "       ● &nRollback&r ●"
+    size: 54
+
+    items:
+      background:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+
+      separator:
+        slots: [9, 10, 11, 12, 13, 14, 15, 16, 17]
+        material: PURPLE_STAINED_GLASS_PANE
+        name: " "
+
+      player:
+        material: PLAYER_HEAD
+        name: "&#C83BE6%player_name%"
+        lore:
+          - "&8ʀᴏʟʟʙᴀᴄᴋ"
+          - ""
+          - " &fRespaldos guardados&8: &#C83BE6%backup_count%"
+          - " &fMuertes registradas&8: &#C83BE6%death_count%"
+          - ""
+          - " &#C83BE6▶ Click para ver su historial."
+          - ""
+
+      previous:
+        slot: 45
+        material: ARROW
+        name: "&#C83BE6◀ Anterior"
+        lore:
+          - "&8ɴᴀᴠᴇɢᴀᴄɪóɴ"
+          - ""
+          - " &fPágina anterior."
+          - ""
+
+      next:
+        slot: 53
+        material: ARROW
+        name: "&#C83BE6Siguiente ▶"
+        lore:
+          - "&8ɴᴀᴠᴇɢᴀᴄɪóɴ"
+          - ""
+          - " &fPágina siguiente."
+          - ""
+
+      close:
+        slot: 49
+        material: SPRUCE_DOOR
+        name: "&cCerrar [x]"
+        lore:
+          - "&8ʙᴏᴛóɴ"
+          - ""
+          - " &cCerrar el menú."
+          - ""
+
+  # ----------------------------------------------------------------------
+  # PERFIL DEL JUGADOR
+  # ----------------------------------------------------------------------
+  profile:
+    title: "       ● &nPerfil de jugador&r ●"
+    size: 54
+
+    items:
+      background:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+
+      player:
+        slot: 13
+        material: PLAYER_HEAD
+        name: "&#C83BE6%player_name%"
+        lore:
+          - "&8ᴘᴇʀꜰɪʟ"
+          - ""
+          - " &fRespaldos&8: &#C83BE6%backup_count%"
+          - " &fMuertes&8: &#C83BE6%death_count%"
+          - ""
+
+      backups:
+        slot: 29
+        material: CHEST
+        name: "&#96FF5DRespaldos"
+        lore:
+          - "&8ʀᴏʟʟʙᴀᴄᴋ"
+          - ""
+          - " &fConsulta los inventarios"
+          - " &fguardados del jugador."
+          - ""
+          - " &#96FF5D▶ Click para abrir."
+          - ""
+
+      deaths:
+        slot: 33
+        material: SKELETON_SKULL
+        name: "&#FF6B78Historial de muertes"
+        lore:
+          - "&8ʜɪꜱᴛᴏʀɪᴀʟ"
+          - ""
+          - " &fConsulta las muertes"
+          - " &fregistradas del jugador."
+          - ""
+          - " &#FF6B78▶ Click para consultar."
+          - ""
+
+      back:
+        slot: 45
+        material: ARROW
+        name: "&#C83BE6◀ Volver"
+        lore:
+          - "&8ɴᴀᴠᴇɢᴀᴄɪóɴ"
+          - ""
+          - " &fVolver a los jugadores."
+          - ""
+
+      close:
+        slot: 49
+        material: SPRUCE_DOOR
+        name: "&cCerrar [x]"
+        lore:
+          - "&8ʙᴏᴛóɴ"
+          - ""
+          - " &cCerrar el menú."
+          - ""
+
+  # ----------------------------------------------------------------------
+  # RESPALDOS
+  # ----------------------------------------------------------------------
+  backups:
+    title: "       ● &nRespaldos&r ●"
+    size: 54
+
+    items:
+      background:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+
+      backup:
+        material: CHEST
+        name: "&#96FF5DRespaldo #%backup_id%"
+        lore:
+          - "&8ʀᴇꜱᴘᴀʟᴅᴏ"
+          - ""
+          - " &fMotivo&8: &#96FF5D%backup_reason%"
+          - " &fMundo&8: &#96FF5D%backup_world%"
+          - " &fFecha&8: &#96FF5D%backup_date%"
+          - ""
+          - " &#96FF5D▶ Click para ver el contenido."
+          - ""
+
+      previous:
+        slot: 45
+        material: ARROW
+        name: "&#C83BE6◀ Anterior"
+
+      back:
+        slot: 49
+        material: BARRIER
+        name: "&cVolver"
+
+      next:
+        slot: 53
+        material: ARROW
+        name: "&#C83BE6Siguiente ▶"
+
+  # ----------------------------------------------------------------------
+  # HISTORIAL DE MUERTES
+  # ----------------------------------------------------------------------
+  deaths:
+    title: "       ● &nHistorial de muertes&r ●"
+    size: 54
+
+    items:
+      background:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+
+      death:
+        material: PAPER
+        name: "&#FF6B78Muerte #%death_id%"
+        lore:
+          - "&8ʜɪꜱᴛᴏʀɪᴀʟ"
+          - ""
+          - " &fCausa&8: &#FF6B78%death_cause%"
+          - " &fAsesino&8: &#FF6B78%death_attacker%"
+          - " &fMundo&8: &#FF6B78%death_world%"
+          - " &fCoordenadas&8: &#FF6B78%death_x%, %death_y%, %death_z%"
+          - " &fFecha&8: &#FF6B78%death_date%"
+          - ""
+          - " &#FF6B78▶ Click para ver las opciones."
+          - ""
+
+      previous:
+        slot: 45
+        material: ARROW
+        name: "&#C83BE6◀ Anterior"
+
+      back:
+        slot: 49
+        material: BARRIER
+        name: "&cVolver"
+
+      next:
+        slot: 53
+        material: ARROW
+        name: "&#C83BE6Siguiente ▶"
+
+  # ----------------------------------------------------------------------
+  # ACCIONES DE MUERTE
+  # ----------------------------------------------------------------------
+  death-actions:
+    title: "       ● &nOpciones de muerte&r ●"
+    size: 27
+
+    items:
+      background:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+
+      information:
+        slot: 4
+        material: SKELETON_SKULL
+        name: "&#FF6B78Información de la muerte"
+        lore:
+          - "&8ᴅᴇᴛᴀʟʟᴇꜱ"
+          - ""
+          - " &fCausa&8: &#FF6B78%death_cause%"
+          - " &fFecha&8: &#FF6B78%death_date%"
+          - " &fLugar&8: &#FF6B78%death_world%"
+          - ""
+
+      teleport:
+        slot: 11
+        material: ENDER_PEARL
+        name: "&#39DAFFIr a la ubicación"
+        lore:
+          - "&8ᴛᴇʟᴇᴛʀᴀɴꜱᴘᴏʀᴛᴇ"
+          - ""
+          - " &fVisita el lugar donde"
+          - " &focurrió la muerte."
+          - ""
+          - " &#39DAFF▶ Click para teletransportarte."
+          - ""
+
+      restore:
+        slot: 15
+        material: CHEST
+        name: "&#96FF5DRestaurar objetos"
+        lore:
+          - "&8ʀᴇᴄᴜᴘᴇʀᴀᴄɪóɴ"
+          - ""
+          - " &fRecupera los objetos del"
+          - " &frespaldo asociado a esta muerte."
+          - ""
+          - " &#96FF5D▶ Click para continuar."
+          - ""
+
+      back:
+        slot: 22
+        material: ARROW
+        name: "&#C83BE6◀ Volver"
+        lore:
+          - "&8ɴᴀᴠᴇɢᴀᴄɪóɴ"
+          - ""
+          - " &fVolver al historial."
+          - ""
+
+  # ----------------------------------------------------------------------
+  # VISTA PREVIA DEL INVENTARIO
+  # ----------------------------------------------------------------------
+  preview:
+    title: "       ● &nContenido del respaldo&r ●"
+    size: 54
+
+    items:
+      background:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+
+      storage:
+        slots: "0-35"
+
+      helmet:
+        slot: 17
+        source: helmet
+
+      chestplate:
+        slot: 26
+        source: chestplate
+
+      leggings:
+        slot: 35
+        source: leggings
+
+      boots:
+        slot: 44
+        source: boots
+
+      offhand:
+        slot: 40
+        source: offhand
+
+      experience:
+        slot: 4
+        material: EXPERIENCE_BOTTLE
+        name: "&#FCD15CNivel y experiencia"
+        lore:
+          - "&8ᴇxᴘᴇʀɪᴇɴᴄɪᴀ"
+          - ""
+          - " &fNivel&8: &#FCD15C%backup_level%"
+          - " &fExperiencia&8: &#FCD15C%backup_exp%"
+          - ""
+
+      back:
+        slot: 49
+        material: ARROW
+        name: "&#C83BE6◀ Volver"
+        lore:
+          - "&8ɴᴀᴠᴇɢᴀᴄɪóɴ"
+          - ""
+          - " &fVolver a los respaldos."
+          - ""
+
+  # ----------------------------------------------------------------------
+  # CONFIRMACIÓN DE RESTAURACIÓN
+  # ----------------------------------------------------------------------
+  confirm:
+    title: "       ● &nConfirmar restauración&r ●"
+    size: 27
+
+    items:
+      background:
+        material: BLACK_STAINED_GLASS_PANE
+        name: " "
+
+      warning:
+        slot: 4
+        material: YELLOW_STAINED_GLASS_PANE
+        name: "&#FCD15CConfirmar restauración"
+        lore:
+          - "&8ᴄᴏɴꜰɪʀᴍᴀᴄɪóɴ"
+          - ""
+          - " &fSe restaurará el respaldo"
+          - " &fasociado a esta muerte."
+          - ""
+          - " &cLa acción reemplaza el inventario actual."
+          - ""
+
+      accept:
+        slot: 11
+        material: LIME_CONCRETE
+        name: "&#96FF5DConfirmar"
+        lore:
+          - "&8ʀᴇꜱᴛᴀᴜʀᴀᴄɪóɴ"
+          - ""
+          - " &fClick para confirmar."
+          - ""
+
+      cancel:
+        slot: 15
+        material: RED_CONCRETE
+        name: "&cCancelar"
+        lore:
+          - "&8ʙᴏᴛóɴ"
+          - ""
+          - " &fCancelar la operación."
+          - ""
