@@ -1,73 +1,30 @@
-settings:
-  debug: false
-  prefix: "<gradient:#AC2AC8:#D200FF><bold>KUVERU</bold></gradient> <dark_gray>»</dark_gray> "
-  language: es
-
-anti-void:
+rollback:
   enabled: true
-  world: netherpvp
-  minimum-y: 40
-  safe-spawn:
-    world: netherpvp
-    x: 76.600
-    y: 137.000
-    z: 110.518
-    yaw: 179.6
-    pitch: -5.1
 
-combat:
-  enabled: true
-  world: netherpvp
-  tag-seconds: 15
-  disconnect-is-defeat: true
-  valid-attacker-seconds: 30
-  ignore-self-damage: true
+  backups:
+    on-join: true
+    on-death: true
+    interval-minutes: 15
 
-rewards:
-  enabled: true
-  only-world: netherpvp
-  remove-drops-on-pvp-death: true
-  remove-exp-on-pvp-death: true
-  split-into-shulkers: true
-  pending-if-inventory-full: true
-  shulker-name: "<gradient:#B51BE3:#E45BFF><bold>BOTÍN DE %loser%</bold></gradient>"
-  lore:
-    - "<gray>Derrotado: <white>%loser%"
-    - "<gray>Ganador: <white>%winner%"
-    - "<dark_purple>Propiedad protegida de Kuveru."
+  deaths:
+    enabled: true
+    save-location: true
+    save-cause: true
+    save-attacker: true
+    save-date: true
 
-protection:
-  enabled: true
-  world: netherpvp
-  cancel-damage-causes:
-    - FALL
-    - FIRE
-    - FIRE_TICK
-    - LAVA
-    - HOT_FLOOR
-    - SWEET_BERRY_BUSH
-  protect-reward-shulkers: true
+  restore:
+    require-confirmation: true
+    replace-inventory: true
+    log-admin: true
 
-region-messages:
-  enabled: true
-  check-interval-ticks: 10
-  regions:
-    zona_vip:
-      world: kuvepvp
-      title: "<gradient:#AC2AC8:#D200FF><bold>✦ ZONA VIP ✦</bold></gradient>"
-      subtitle: "<green>¡Acceso permitido!"
-      permission: "extraflagskuveru.region.vip"
-    netherpvp:
-      world: netherpvp
-      title: "<gradient:#AC2AC8:#D200FF><bold>✦ NETHER PVP ✦</bold></gradient>"
-      subtitle: "<light_purple>¡Prepárate para combatir!"
-      permission: ""
-    spawn:
-      world: kuvepvp
-      title: "<gradient:#AC2AC8:#D200FF><bold>✦ SPAWN ✦</bold></gradient>"
-      subtitle: "<white>¡Bienvenido al spawn de Kuveru!"
-      permission: ""
+  menus:
+    players-size: 54
+    backups-size: 54
+    deaths-size: 54
+    death-actions-size: 27
+    preview-size: 54
 
-menu:
-  title: "<gradient:#7B16A8:#D200FF><bold>KUVERU NETWORK</bold></gradient>"
-  size: 45
+  teleport:
+    enabled: true
+    require-permission: true
