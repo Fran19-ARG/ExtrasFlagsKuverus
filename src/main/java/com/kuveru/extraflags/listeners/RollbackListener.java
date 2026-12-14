@@ -3,319 +3,242 @@ package com.kuveru.extraflags.listeners;
 
 import com.kuveru.extraflags.ExtraFlagsKuveru;
 import com.kuveru.extraflags.managers.RollbackManager;
-import com.kuveru.extraflags.managers.RollbackMenu;
+
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
-
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class RollbackListener implements Listener {
 
     private final ExtraFlagsKuveru plugin;
     private final RollbackManager rollback;
-    private final RollbackMenu menu;
 
-    private final Map<UUID, UUID> selectedPlayers = new HashMap<>();
-    private final Map<UUID, Long> selectedBackups = new HashMap<>();
-    private final Map<UUID, Integer> playerPages = new HashMap<>();
+    private final Map<UUID, UUID> lastAttackers = new ConcurrentHashMap<>();
 
-    public RollbackListener(ExtraFlagsKuveru plugin,
-                            RollbackManager rollback,
-                            RollbackMenu menu) {
+    public RollbackListener(
+            ExtraFlagsKuveru plugin,
+            RollbackManager rollback
+    ) {
         this.plugin = plugin;
         this.rollback = rollback;
-        this.menu = menu;
 
-        long minutes = Math.max(1,
-                plugin.getConfig().getLong(
-                        "rollback.backups.interval-minutes", 15));
-
-        long interval = minutes * 60L * 20L;
-
-        Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (!plugin.getConfig().getBoolean("rollback.enabled", true)) {
-                return;
-            }
-
-            if (!plugin.getConfig().getBoolean(
-                    "rollback.backups.on-join", true)) {
-                return;
-            }
-
-            for (Player player : Bukkit.getOnlinePlayers()) {
-                save(player, "PERIODIC");
-            }
-        }, interval, interval);
+        startBackupTask();
     }
+
+    // =====================================================
+    // BACKUP AL ENTRAR
+    // =====================================================
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
-        if (!plugin.getConfig().getBoolean("rollback.enabled", true)) return;
-        if (!plugin.getConfig().getBoolean(
-                "rollback.backups.on-join", true)) return;
+        if (!enabled()) return;
 
-        Bukkit.getScheduler().runTaskLater(plugin,
-                () -> save(event.getPlayer(), "JOIN"), 40L);
+        if (!plugin.getConfig().getBoolean(
+                "rollback.backups.on-join", true)) {
+            return;
+        }
+
+        Player player = event.getPlayer();
+
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!player.isOnline()) return;
+
+            saveBackup(player, "JOIN");
+        }, 40L);
     }
 
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onDeath(PlayerDeathEvent event) {
-        if (!plugin.getConfig().getBoolean("rollback.enabled", true)) return;
-        if (!plugin.getConfig().getBoolean(
-                "rollback.backups.on-death", true)) return;
+    // =====================================================
+    // REGISTRAR ATACANTES
+    // =====================================================
 
-        Player player = event.getEntity();
-        Player attacker = plugin.combat().getValidAttacker(player);
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player victim)) return;
 
-        try {
-            long backupId = rollback.saveBackup(player, "DEATH");
-            String cause = player.getLastDamageCause() == null
-                    ? "UNKNOWN"
-                    : player.getLastDamageCause().getCause().name();
+        Entity damager = event.getDamager();
 
-            rollback.saveDeath(player, cause, attacker, backupId);
-        } catch (Exception exception) {
-            plugin.getLogger().severe(
-                    "No se pudo guardar el backup de muerte de "
-                            + player.getName() + ": "
-                            + exception.getMessage());
+        if (damager instanceof Player attacker) {
+            lastAttackers.put(
+                    victim.getUniqueId(),
+                    attacker.getUniqueId()
+            );
+            return;
+        }
+
+        if (damager instanceof Projectile projectile
+                && projectile.getShooter() instanceof Player attacker) {
+            lastAttackers.put(
+                    victim.getUniqueId(),
+                    attacker.getUniqueId()
+            );
         }
     }
 
-    private void save(Player player, String reason) {
+    // =====================================================
+    // REGISTRAR MUERTE
+    // =====================================================
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onDeath(PlayerDeathEvent event) {
+        if (!enabled()) return;
+
+        Player player = event.getEntity();
+
+        if (!plugin.getConfig().getBoolean(
+                "rollback.backups.on-death", true)) {
+            // El historial se sigue registrando aunque no se guarde backup.
+        }
+
+        UUID attackerId = lastAttackers.remove(player.getUniqueId());
+
+        Player attacker = attackerId == null
+                ? null
+                : Bukkit.getPlayer(attackerId);
+
+        String cause = getDeathCause(player, attacker);
+
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            try {
+                long backupId = -1;
+
+                if (plugin.getConfig().getBoolean(
+                        "rollback.backups.on-death", true)) {
+                    backupId = rollback.saveBackup(player, "DEATH");
+                }
+
+                rollback.saveDeath(
+                        player,
+                        cause,
+                        attacker,
+                        backupId
+                );
+
+            } catch (Exception exception) {
+                plugin.getLogger().severe(
+                        "No se pudo registrar la muerte de "
+                                + player.getName() + ": "
+                                + exception.getMessage()
+                );
+            }
+        });
+    }
+
+    // =====================================================
+    // IDENTIFICAR CAUSA DE MUERTE
+    // =====================================================
+
+    private String getDeathCause(Player player, Player attacker) {
+        if (attacker != null) {
+            return "PLAYER";
+        }
+
+        EntityDamageEvent damage = player.getLastDamageCause();
+
+        if (damage == null) {
+            return "MAGIC";
+        }
+
+        return switch (damage.getCause()) {
+            case ENTITY_ATTACK -> "ENTITY_ATTACK";
+            case ENTITY_SWEEP_ATTACK -> "ENTITY_SWEEP_ATTACK";
+            case PROJECTILE -> "PROJECTILE";
+            case FALL -> "FALL";
+            case VOID -> "VOID";
+            case LAVA -> "LAVA";
+            case FIRE -> "FIRE";
+            case FIRE_TICK -> "FIRE";
+            case DROWNING -> "DROWNING";
+            case SUFFOCATION -> "SUFFOCATION";
+            case CONTACT -> "CONTACT";
+            case HOT_FLOOR -> "HOT_FLOOR";
+            case BLOCK_EXPLOSION -> "EXPLOSION";
+            case ENTITY_EXPLOSION -> "EXPLOSION";
+            case LIGHTNING -> "LIGHTNING";
+            case POISON -> "POISON";
+            case WITHER -> "WITHER";
+            case STARVATION -> "STARVATION";
+            case FREEZE -> "FREEZE";
+            case MAGIC -> "MAGIC";
+            case DRAGON_BREATH -> "DRAGON_BREATH";
+            case SONIC_BOOM -> "SONIC_BOOM";
+            case THORNS -> "THORNS";
+            case CRAMMING -> "CRAMMING";
+            case WORLD_BORDER -> "WORLD_BORDER";
+            default -> "MAGIC";
+        };
+    }
+
+    // =====================================================
+    // BACKUPS AUTOMÁTICOS
+    // =====================================================
+
+    private void startBackupTask() {
+        long minutes = plugin.getConfig().getLong(
+                "rollback.backups.interval-minutes", 15
+        );
+
+        if (minutes <= 0) return;
+
+        long ticks = minutes * 60L * 20L;
+
+        Bukkit.getScheduler().runTaskTimer(
+                plugin,
+                () -> {
+                    if (!enabled()) return;
+
+                    for (Player player : Bukkit.getOnlinePlayers()) {
+                        saveBackup(player, "AUTOMATIC");
+                    }
+                },
+                ticks,
+                ticks
+        );
+    }
+
+    // =====================================================
+    // GUARDAR BACKUP
+    // =====================================================
+
+    private void saveBackup(Player player, String reason) {
         try {
             rollback.saveBackup(player, reason);
         } catch (Exception exception) {
-            plugin.getLogger().warning(
-                    "No se pudo guardar backup de " + player.getName()
-                            + ": " + exception.getMessage());
+            plugin.getLogger().severe(
+                    "Error guardando backup de "
+                            + player.getName() + ": "
+                            + exception.getMessage()
+            );
         }
     }
+
+    // =====================================================
+    // LIMPIAR ATACANTES AL DESCONECTARSE
+    // =====================================================
 
     @EventHandler
-    public void onClick(InventoryClickEvent event) {
-        String title = PlainTextComponentSerializer.plainText()
-                .serialize(event.getView().title());
+    public void onQuit(PlayerQuitEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
 
-        if (!title.toUpperCase().contains("ROLLBACK")) return;
-
-        event.setCancelled(true);
-
-        if (!(event.getWhoClicked() instanceof Player viewer)) return;
-        if (event.getClickedInventory() == null) return;
-        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
-
-        int slot = event.getRawSlot();
-        UUID viewerId = viewer.getUniqueId();
-
-        if (title.contains("CONFIRMAR")) {
-            handleConfirmation(viewer, slot);
-            return;
-        }
-
-        if (title.contains("JUGADORES")) {
-            handlePlayers(viewer, slot);
-            return;
-        }
-
-        if (title.contains("PERFIL")) {
-            handleProfile(viewer, slot);
-            return;
-        }
-
-        if (title.contains("BACKUPS")) {
-            handleBackups(viewer, slot);
-            return;
-        }
-
-        if (title.contains("MUERTES")) {
-            if (slot == 49) {
-                UUID target = selectedPlayers.get(viewerId);
-                if (target != null) menu.openProfile(viewer, target);
-            }
-        }
+        lastAttackers.remove(uuid);
+        lastAttackers.values().removeIf(uuid::equals);
     }
 
-    private void handlePlayers(Player viewer, int slot) {
-        int page = playerPages.getOrDefault(viewer.getUniqueId(), 0);
-
-        if (slot == 49) {
-            viewer.closeInventory();
-            return;
-        }
-
-        if (slot == 45) {
-            page = Math.max(0, page - 1);
-            playerPages.put(viewer.getUniqueId(), page);
-            menu.openPlayers(viewer, page);
-            return;
-        }
-
-        if (slot == 53) {
-            playerPages.put(viewer.getUniqueId(), page + 1);
-            menu.openPlayers(viewer, page + 1);
-            return;
-        }
-
-        if (slot < 0 || slot >= 45) return;
-
-        try {
-            List<RollbackManager.PlayerInfo> players =
-                    rollback.getRegisteredPlayers();
-
-            int index = page * 45 + slot;
-            if (index >= players.size()) return;
-
-            UUID target = players.get(index).uuid();
-            selectedPlayers.put(viewer.getUniqueId(), target);
-            menu.openProfile(viewer, target);
-
-        } catch (Exception exception) {
-            viewer.sendMessage("§cNo se pudo cargar el jugador.");
-            plugin.getLogger().warning(exception.getMessage());
-        }
-    }
-
-    private void handleProfile(Player viewer, int slot) {
-        UUID target = selectedPlayers.get(viewer.getUniqueId());
-        if (target == null) return;
-
-        if (slot == 49) {
-            menu.openPlayers(viewer,
-                    playerPages.getOrDefault(viewer.getUniqueId(), 0));
-        } else if (slot == 20) {
-            menu.openBackups(viewer, target, 0);
-        } else if (slot == 24) {
-            menu.openDeaths(viewer, target);
-        }
-    }
-
-    private void handleBackups(Player viewer, int slot) {
-        UUID target = selectedPlayers.get(viewer.getUniqueId());
-        if (target == null) return;
-
-        if (slot == 49) {
-            menu.openProfile(viewer, target);
-            return;
-        }
-
-        if (slot < 0 || slot >= 45) return;
-
-        try {
-            List<RollbackManager.BackupInfo> backups =
-                    rollback.getBackups(target);
-
-            if (slot >= backups.size()) return;
-
-            RollbackManager.BackupInfo backup = backups.get(slot);
-            selectedBackups.put(viewer.getUniqueId(), backup.id());
-
-            openConfirmation(viewer, backup);
-
-        } catch (Exception exception) {
-            viewer.sendMessage("§cNo se pudo seleccionar el backup.");
-            plugin.getLogger().warning(exception.getMessage());
-        }
-    }
-
-    private void openConfirmation(Player viewer,
-                                  RollbackManager.BackupInfo backup) {
-        Inventory inventory = Bukkit.createInventory(
-                null, 27, "§5KUVERU ROLLBACK §8- §dCONFIRMAR");
-
-        inventory.setItem(11, makeItem(
-                Material.LIME_CONCRETE,
-                "§aCONFIRMAR RESTAURACIÓN",
-                "§7Backup: §f#" + backup.id(),
-                "§7Jugador: §f" + backup.playerName(),
-                "",
-                "§cSe reemplazará el inventario actual."
-        ));
-
-        inventory.setItem(15, makeItem(
-                Material.RED_CONCRETE,
-                "§cCANCELAR",
-                "§7Volver al historial."
-        ));
-
-        viewer.openInventory(inventory);
-    }
-
-    private void handleConfirmation(Player viewer, int slot) {
-        UUID viewerId = viewer.getUniqueId();
-        Long backupId = selectedBackups.get(viewerId);
-        UUID targetId = selectedPlayers.get(viewerId);
-
-        if (slot == 15) {
-            if (targetId != null) menu.openBackups(viewer, targetId, 0);
-            return;
-        }
-
-        if (slot != 11 || backupId == null || targetId == null) return;
-
-        Player target = Bukkit.getPlayer(targetId);
-
-        if (target == null || !target.isOnline()) {
-            viewer.sendMessage(
-                    "§cEl jugador debe estar conectado para restaurar.");
-            return;
-        }
-
-        if (!viewer.hasPermission("extraflagskuveru.rollback")) {
-            viewer.sendMessage("§cNo tenés permiso para restaurar.");
-            viewer.closeInventory();
-            return;
-        }
-
-        try {
-            boolean restored = rollback.restore(viewer, target, backupId);
-
-            if (!restored) {
-                viewer.sendMessage("§cNo se encontró ese backup.");
-            }
-
-            viewer.closeInventory();
-            selectedBackups.remove(viewerId);
-
-        } catch (Exception exception) {
-            viewer.sendMessage("§cError al restaurar el inventario.");
-            plugin.getLogger().severe(exception.getMessage());
-        }
-    }
-
-    @EventHandler
-    public void onDrag(InventoryDragEvent event) {
-        String title = PlainTextComponentSerializer.plainText()
-                .serialize(event.getView().title());
-
-        if (title.toUpperCase().contains("ROLLBACK")) {
-            event.setCancelled(true);
-        }
-    }
-
-    private ItemStack makeItem(Material material, String name,
-                               String... lore) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        meta.setDisplayName(name);
-        meta.setLore(List.of(lore));
-        item.setItemMeta(meta);
-        return item;
+    private boolean enabled() {
+        return plugin.getConfig().getBoolean(
+                "rollback.enabled", true
+        );
     }
 }
