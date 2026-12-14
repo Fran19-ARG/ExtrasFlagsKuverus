@@ -4,12 +4,12 @@ package com.kuveru.extraflags.managers;
 import com.kuveru.extraflags.ExtraFlagsKuveru;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -31,44 +31,25 @@ public final class RollbackMenu implements Listener {
     private final RollbackManager rollback;
     private final MiniMessage mini = MiniMessage.miniMessage();
 
-    public RollbackMenu(
-            ExtraFlagsKuveru plugin,
-            RollbackManager rollback
-    ) {
+    public RollbackMenu(ExtraFlagsKuveru plugin, RollbackManager rollback) {
         this.plugin = plugin;
         this.rollback = rollback;
-
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
-    // =====================================================
-    // TIPOS DE MENÚ
-    // =====================================================
-
     private enum MenuType {
-        PLAYERS,
-        PROFILE,
-        BACKUPS,
-        DEATHS,
-        DEATH_ACTIONS,
-        PREVIEW,
-        CONFIRM
+        PLAYERS, PROFILE, BACKUPS, DEATHS,
+        DEATH_ACTIONS, PREVIEW, CONFIRM
     }
 
     private static final class MenuHolder implements InventoryHolder {
-
         private final MenuType type;
         private final UUID target;
         private final long objectId;
         private final int page;
         private Inventory inventory;
 
-        private MenuHolder(
-                MenuType type,
-                UUID target,
-                long objectId,
-                int page
-        ) {
+        private MenuHolder(MenuType type, UUID target, long objectId, int page) {
             this.type = type;
             this.target = target;
             this.objectId = objectId;
@@ -89,34 +70,24 @@ public final class RollbackMenu implements Listener {
         return mini.deserialize(value);
     }
 
-    private ItemStack item(
-            Material material,
-            String name,
-            String... lore
-    ) {
+    private ItemStack item(Material material, String name, String... lore) {
         ItemStack stack = new ItemStack(material);
         ItemMeta meta = stack.getItemMeta();
 
         meta.displayName(title(name));
 
         List<Component> lines = new ArrayList<>();
-
         for (String line : lore) {
             lines.add(title(line));
         }
 
         meta.lore(lines);
         stack.setItemMeta(meta);
-
         return stack;
     }
 
     private ItemStack glass(Material material) {
-        return item(
-                material,
-                "<dark_gray> ",
-                "<dark_gray>Kuveru Network"
-        );
+        return item(material, "<dark_gray> ", "<dark_gray>Kuveru Network");
     }
 
     private void decorate(Inventory inventory) {
@@ -140,10 +111,7 @@ public final class RollbackMenu implements Listener {
         };
 
         for (int i = 0; i < wave.length; i++) {
-            inventory.setItem(
-                    wave[i],
-                    glass(colors[i % colors.length])
-            );
+            inventory.setItem(wave[i], glass(colors[i % colors.length]));
         }
     }
 
@@ -155,9 +123,7 @@ public final class RollbackMenu implements Listener {
             int size,
             String name
     ) {
-        MenuHolder holder = new MenuHolder(
-                type, target, objectId, page
-        );
+        MenuHolder holder = new MenuHolder(type, target, objectId, page);
 
         Inventory inventory = Bukkit.createInventory(
                 holder,
@@ -167,7 +133,6 @@ public final class RollbackMenu implements Listener {
 
         holder.inventory = inventory;
         decorate(inventory);
-
         return inventory;
     }
 
@@ -180,14 +145,12 @@ public final class RollbackMenu implements Listener {
     }
 
     // =====================================================
-    // MENÚ PRINCIPAL: JUGADORES
+    // JUGADORES
     // =====================================================
 
     public void openPlayers(Player viewer, int page) {
         if (!viewer.hasPermission("extraflagskuveru.rollback")) {
-            viewer.sendMessage(title(
-                    "<#FF5B78>No tenés permiso para utilizar Rollback."
-            ));
+            error(viewer, "No tenés permiso para utilizar Rollback.");
             return;
         }
 
@@ -196,36 +159,24 @@ public final class RollbackMenu implements Listener {
                     rollback.getRegisteredPlayers();
 
             Inventory inventory = create(
-                    MenuType.PLAYERS,
-                    null,
-                    0,
-                    page,
-                    54,
+                    MenuType.PLAYERS, null, 0, page, 54,
                     "<#B44BFF><bold>KUVERU</bold> <dark_gray>● <#D39BFF>Rollback"
             );
 
             int start = Math.max(0, page) * 28;
             int end = Math.min(start + 28, players.size());
-
             int[] slots = contentSlots();
-
             int index = 0;
 
             for (int i = start; i < end; i++) {
                 RollbackManager.PlayerInfo info = players.get(i);
-
-                OfflinePlayer offline = Bukkit.getOfflinePlayer(
-                        info.uuid()
-                );
+                OfflinePlayer offline = Bukkit.getOfflinePlayer(info.uuid());
 
                 ItemStack head = new ItemStack(Material.PLAYER_HEAD);
                 SkullMeta meta = (SkullMeta) head.getItemMeta();
 
                 meta.setOwningPlayer(offline);
-                meta.displayName(title(
-                        "<#D39BFF><bold>" + info.name()
-                ));
-
+                meta.displayName(title("<#D39BFF><bold>" + info.name()));
                 meta.lore(List.of(
                         title("<gray>Jugador registrado en Rollback"),
                         title("<dark_gray> "),
@@ -236,45 +187,28 @@ public final class RollbackMenu implements Listener {
                 ));
 
                 head.setItemMeta(meta);
-
                 inventory.setItem(slots[index++], head);
             }
 
-            inventory.setItem(
-                    48,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Anterior",
-                            "<gray>Volver a la página anterior."
-                    )
-            );
+            inventory.setItem(48, item(
+                    Material.ARROW, "<#D39BFF>Anterior",
+                    "<gray>Volver a la página anterior."
+            ));
 
-            inventory.setItem(
-                    49,
-                    item(
-                            Material.BOOK,
-                            "<#B44BFF>Jugadores registrados",
-                            "<gray>Total: <white>" + players.size()
-                    )
-            );
+            inventory.setItem(49, item(
+                    Material.BOOK, "<#B44BFF>Jugadores registrados",
+                    "<gray>Total: <white>" + players.size()
+            ));
 
-            inventory.setItem(
-                    50,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Siguiente",
-                            "<gray>Ver más jugadores."
-                    )
-            );
+            inventory.setItem(50, item(
+                    Material.ARROW, "<#D39BFF>Siguiente",
+                    "<gray>Ver más jugadores."
+            ));
 
-            inventory.setItem(
-                    45,
-                    item(
-                            Material.BARRIER,
-                            "<#FF5B78>Cerrar",
-                            "<gray>Click para cerrar."
-                    )
-            );
+            inventory.setItem(45, item(
+                    Material.BARRIER, "<#FF5B78>Cerrar",
+                    "<gray>Click para cerrar."
+            ));
 
             open(viewer, inventory);
 
@@ -287,22 +221,17 @@ public final class RollbackMenu implements Listener {
     }
 
     // =====================================================
-    // PERFIL DEL JUGADOR
+    // PERFIL
     // =====================================================
 
     public void openProfile(Player viewer, UUID target) {
         OfflinePlayer offline = Bukkit.getOfflinePlayer(target);
-
         String name = offline.getName() != null
                 ? offline.getName()
                 : target.toString();
 
         Inventory inventory = create(
-                MenuType.PROFILE,
-                target,
-                0,
-                0,
-                54,
+                MenuType.PROFILE, target, 0, 0, 54,
                 "<#B44BFF>Perfil <dark_gray>● <#D39BFF>" + name
         );
 
@@ -310,36 +239,26 @@ public final class RollbackMenu implements Listener {
             int deaths = rollback.getDeathCount(target);
             int backups = rollback.getBackups(target).size();
 
-            inventory.setItem(
-                    20,
-                    item(
-                            Material.CHEST,
-                            "<#D39BFF><bold>Historial de backups",
-                            "<gray>Backups guardados: <white>" + backups,
-                            "<dark_gray> ",
-                            "<#B44BFF>▶ <white>Click para abrir"
-                    )
-            );
+            inventory.setItem(20, item(
+                    Material.CHEST,
+                    "<#D39BFF><bold>Historial de backups",
+                    "<gray>Backups guardados: <white>" + backups,
+                    "<dark_gray> ",
+                    "<#B44BFF>▶ <white>Click para abrir"
+            ));
 
-            inventory.setItem(
-                    24,
-                    item(
-                            Material.SKELETON_SKULL,
-                            "<#D39BFF><bold>Historial de muertes",
-                            "<gray>Muertes registradas: <white>" + deaths,
-                            "<dark_gray> ",
-                            "<#B44BFF>▶ <white>Click para abrir"
-                    )
-            );
+            inventory.setItem(24, item(
+                    Material.SKELETON_SKULL,
+                    "<#D39BFF><bold>Historial de muertes",
+                    "<gray>Muertes registradas: <white>" + deaths,
+                    "<dark_gray> ",
+                    "<#B44BFF>▶ <white>Click para abrir"
+            ));
 
-            inventory.setItem(
-                    49,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Volver",
-                            "<gray>Regresar a los jugadores."
-                    )
-            );
+            inventory.setItem(49, item(
+                    Material.ARROW, "<#D39BFF>Volver",
+                    "<gray>Regresar a los jugadores."
+            ));
 
             open(viewer, inventory);
 
@@ -349,7 +268,7 @@ public final class RollbackMenu implements Listener {
     }
 
     // =====================================================
-    // HISTORIAL DE BACKUPS
+    // BACKUPS
     // =====================================================
 
     public void openBackups(Player viewer, UUID target, int page) {
@@ -358,73 +277,36 @@ public final class RollbackMenu implements Listener {
                     rollback.getBackups(target);
 
             Inventory inventory = create(
-                    MenuType.BACKUPS,
-                    target,
-                    0,
-                    page,
-                    54,
+                    MenuType.BACKUPS, target, 0, page, 54,
                     "<#B44BFF>Historial <dark_gray>● <#D39BFF>Backups"
             );
 
             int start = Math.max(0, page) * 28;
             int end = Math.min(start + 28, backups.size());
-
             int[] slots = contentSlots();
-
             int index = 0;
 
             for (int i = start; i < end; i++) {
                 RollbackManager.BackupInfo backup = backups.get(i);
 
-                inventory.setItem(
-                        slots[index++],
-                        item(
-                                Material.CHEST,
-                                "<#D39BFF><bold>Backup #" + backup.id(),
-                                "<gray>Motivo: <white>" + backup.reason(),
-                                "<gray>Mundo: <white>" + backup.world(),
-                                "<gray>Fecha: <white>" + date(backup.createdAt()),
-                                "<dark_gray> ",
-                                "<#B44BFF>▶ <white>Click para visualizar"
-                        )
-                );
+                inventory.setItem(slots[index++], item(
+                        Material.CHEST,
+                        "<#D39BFF><bold>Backup #" + backup.id(),
+                        "<gray>Motivo: <white>" + backup.reason(),
+                        "<gray>Mundo: <white>" + backup.world(),
+                        "<gray>Fecha: <white>" + date(backup.createdAt()),
+                        "<dark_gray> ",
+                        "<#B44BFF>▶ <white>Click para visualizar"
+                ));
             }
 
-            inventory.setItem(
-                    48,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Anterior",
-                            "<gray>Página anterior."
-                    )
-            );
-
-            inventory.setItem(
-                    49,
-                    item(
-                            Material.BOOK,
-                            "<#B44BFF>Backups",
-                            "<gray>Total: <white>" + backups.size()
-                    )
-            );
-
-            inventory.setItem(
-                    50,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Siguiente",
-                            "<gray>Página siguiente."
-                    )
-            );
-
-            inventory.setItem(
-                    45,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Volver",
-                            "<gray>Regresar al perfil."
-                    )
-            );
+            inventory.setItem(48, item(Material.ARROW, "<#D39BFF>Anterior"));
+            inventory.setItem(49, item(
+                    Material.BOOK, "<#B44BFF>Backups",
+                    "<gray>Total: <white>" + backups.size()
+            ));
+            inventory.setItem(50, item(Material.ARROW, "<#D39BFF>Siguiente"));
+            inventory.setItem(45, item(Material.ARROW, "<#D39BFF>Volver"));
 
             open(viewer, inventory);
 
@@ -434,7 +316,7 @@ public final class RollbackMenu implements Listener {
     }
 
     // =====================================================
-    // HISTORIAL DE MUERTES
+    // MUERTES
     // =====================================================
 
     public void openDeaths(Player viewer, UUID target, int page) {
@@ -443,19 +325,13 @@ public final class RollbackMenu implements Listener {
                     rollback.getDeaths(target);
 
             Inventory inventory = create(
-                    MenuType.DEATHS,
-                    target,
-                    0,
-                    page,
-                    54,
+                    MenuType.DEATHS, target, 0, page, 54,
                     "<#B44BFF>Historial <dark_gray>● <#D39BFF>Muertes"
             );
 
             int start = Math.max(0, page) * 28;
             int end = Math.min(start + 28, deaths.size());
-
             int[] slots = contentSlots();
-
             int index = 0;
 
             for (int i = start; i < end; i++) {
@@ -465,58 +341,27 @@ public final class RollbackMenu implements Listener {
                         ? "Ninguno"
                         : death.attackerName();
 
-                inventory.setItem(
-                        slots[index++],
-                        item(
-                                Material.PAPER,
-                                "<#D39BFF><bold>Muerte #" + death.id(),
-                                "<gray>Causa: <white>" + cause(death.cause()),
-                                "<gray>Asesino: <white>" + killer,
-                                "<gray>Mundo: <white>" + death.world(),
-                                "<gray>Ubicación: <white>"
-                                        + coords(death.x(), death.y(), death.z()),
-                                "<gray>Fecha: <white>" + date(death.createdAt()),
-                                "<dark_gray> ",
-                                "<#B44BFF>▶ <white>Click para consultar"
-                        )
-                );
+                inventory.setItem(slots[index++], item(
+                        Material.PAPER,
+                        "<#D39BFF><bold>Muerte #" + death.id(),
+                        "<gray>Causa: <white>" + cause(death.cause()),
+                        "<gray>Asesino: <white>" + killer,
+                        "<gray>Mundo: <white>" + death.world(),
+                        "<gray>Ubicación: <white>"
+                                + coords(death.x(), death.y(), death.z()),
+                        "<gray>Fecha: <white>" + date(death.createdAt()),
+                        "<dark_gray> ",
+                        "<#B44BFF>▶ <white>Click para consultar"
+                ));
             }
 
-            inventory.setItem(
-                    48,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Anterior",
-                            "<gray>Página anterior."
-                    )
-            );
-
-            inventory.setItem(
-                    49,
-                    item(
-                            Material.SKELETON_SKULL,
-                            "<#B44BFF>Registro de muertes",
-                            "<gray>Total: <white>" + deaths.size()
-                    )
-            );
-
-            inventory.setItem(
-                    50,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Siguiente",
-                            "<gray>Página siguiente."
-                    )
-            );
-
-            inventory.setItem(
-                    45,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Volver",
-                            "<gray>Regresar al perfil."
-                    )
-            );
+            inventory.setItem(48, item(Material.ARROW, "<#D39BFF>Anterior"));
+            inventory.setItem(49, item(
+                    Material.SKELETON_SKULL, "<#B44BFF>Registro de muertes",
+                    "<gray>Total: <white>" + deaths.size()
+            ));
+            inventory.setItem(50, item(Material.ARROW, "<#D39BFF>Siguiente"));
+            inventory.setItem(45, item(Material.ARROW, "<#D39BFF>Volver"));
 
             open(viewer, inventory);
 
@@ -526,14 +371,10 @@ public final class RollbackMenu implements Listener {
     }
 
     // =====================================================
-    // ACCIONES DE UNA MUERTE
+    // ACCIONES DE MUERTE
     // =====================================================
 
-    public void openDeathActions(
-            Player viewer,
-            UUID target,
-            long deathId
-    ) {
+    public void openDeathActions(Player viewer, UUID target, long deathId) {
         try {
             RollbackManager.DeathInfo death = findDeath(target, deathId);
 
@@ -543,44 +384,30 @@ public final class RollbackMenu implements Listener {
             }
 
             Inventory inventory = create(
-                    MenuType.DEATH_ACTIONS,
-                    target,
-                    deathId,
-                    0,
-                    27,
+                    MenuType.DEATH_ACTIONS, target, deathId, 0, 27,
                     "<#B44BFF>Muerte #" + deathId
             );
 
-            inventory.setItem(
-                    11,
-                    item(
-                            Material.ENDER_PEARL,
-                            "<#D39BFF><bold>Teletransportarse",
-                            "<gray>Ir al lugar donde ocurrió la muerte.",
-                            "<dark_gray> ",
-                            "<#B44BFF>▶ <white>Click para teletransportarse"
-                    )
-            );
+            inventory.setItem(11, item(
+                    Material.ENDER_PEARL,
+                    "<#D39BFF><bold>Teletransportarse",
+                    "<gray>Ir al lugar exacto donde ocurrió la muerte.",
+                    "<dark_gray> ",
+                    "<#B44BFF>▶ <white>Click para teletransportarse"
+            ));
 
-            inventory.setItem(
-                    15,
-                    item(
-                            Material.CHEST,
-                            "<#D39BFF><bold>Devolver objetos",
-                            "<gray>Restaurar los objetos del backup asociado.",
-                            "<dark_gray> ",
-                            "<#B44BFF>▶ <white>Click para continuar"
-                    )
-            );
+            inventory.setItem(15, item(
+                    Material.CHEST,
+                    "<#D39BFF><bold>Devolver objetos",
+                    "<gray>Restaurar los objetos del backup asociado.",
+                    "<dark_gray> ",
+                    "<#B44BFF>▶ <white>Click para continuar"
+            ));
 
-            inventory.setItem(
-                    22,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Volver",
-                            "<gray>Regresar al historial."
-                    )
-            );
+            inventory.setItem(22, item(
+                    Material.ARROW, "<#D39BFF>Volver",
+                    "<gray>Regresar al historial."
+            ));
 
             open(viewer, inventory);
 
@@ -593,11 +420,7 @@ public final class RollbackMenu implements Listener {
     // VISOR DE BACKUP
     // =====================================================
 
-    public void openBackupPreview(
-            Player viewer,
-            UUID target,
-            long backupId
-    ) {
+    public void openBackupPreview(Player viewer, UUID target, long backupId) {
         try {
             RollbackManager.InventorySnapshot snapshot =
                     rollback.getBackupContents(backupId);
@@ -608,11 +431,7 @@ public final class RollbackMenu implements Listener {
             }
 
             Inventory inventory = create(
-                    MenuType.PREVIEW,
-                    target,
-                    backupId,
-                    0,
-                    54,
+                    MenuType.PREVIEW, target, backupId, 0, 54,
                     "<#B44BFF>Visor <dark_gray>● <#D39BFF>Backup #" + backupId
             );
 
@@ -626,9 +445,6 @@ public final class RollbackMenu implements Listener {
             }
 
             ItemStack[] armor = snapshot.armor();
-
-            // Orden de Bukkit: botas, pantalones, pechera, casco.
-            // Presentación solicitada: casco, pechera, pantalones, botas.
             int[] armorSlots = {17, 26, 35, 44};
             int[] armorIndexes = {3, 2, 1, 0};
 
@@ -638,10 +454,7 @@ public final class RollbackMenu implements Listener {
                 if (armor != null && armor.length > armorIndex
                         && armor[armorIndex] != null
                         && armor[armorIndex].getType() != Material.AIR) {
-                    inventory.setItem(
-                            armorSlots[i],
-                            armor[armorIndex].clone()
-                    );
+                    inventory.setItem(armorSlots[i], armor[armorIndex].clone());
                 }
             }
 
@@ -653,32 +466,23 @@ public final class RollbackMenu implements Listener {
                 inventory.setItem(40, offhand[0].clone());
             }
 
-            inventory.setItem(
-                    49,
-                    item(
-                            Material.EXPERIENCE_BOTTLE,
-                            "<#D39BFF>Nivel y experiencia",
-                            "<gray>Nivel: <white>" + snapshot.level(),
-                            "<gray>Experiencia: <white>" + snapshot.totalExp()
-                    )
-            );
+            inventory.setItem(49, item(
+                    Material.EXPERIENCE_BOTTLE,
+                    "<#D39BFF>Nivel y experiencia",
+                    "<gray>Nivel: <white>" + snapshot.level(),
+                    "<gray>Experiencia: <white>" + snapshot.totalExp()
+            ));
 
-            inventory.setItem(
-                    53,
-                    item(
-                            Material.ARROW,
-                            "<#D39BFF>Volver",
-                            "<gray>Regresar al historial."
-                    )
-            );
+            inventory.setItem(53, item(
+                    Material.ARROW, "<#D39BFF>Volver",
+                    "<gray>Regresar al historial."
+            ));
 
             open(viewer, inventory);
 
         } catch (Exception exception) {
             error(viewer, "No se pudo visualizar el backup.");
-            plugin.getLogger().severe(
-                    "Backup preview: " + exception.getMessage()
-            );
+            plugin.getLogger().severe("Backup preview: " + exception.getMessage());
         }
     }
 
@@ -686,62 +490,43 @@ public final class RollbackMenu implements Listener {
     // CONFIRMAR RESTAURACIÓN
     // =====================================================
 
-    public void openRestoreConfirmation(
-            Player viewer,
-            UUID target,
-            long backupId
-    ) {
+    public void openRestoreConfirmation(Player viewer, UUID target, long backupId) {
         Inventory inventory = create(
-                MenuType.CONFIRM,
-                target,
-                backupId,
-                0,
-                27,
+                MenuType.CONFIRM, target, backupId, 0, 27,
                 "<#B44BFF>Confirmar restauración"
         );
 
-        inventory.setItem(
-                11,
-                item(
-                        Material.LIME_CONCRETE,
-                        "<#9DFF67><bold>Confirmar",
-                        "<gray>Reemplazar el inventario del jugador.",
-                        "<dark_gray> ",
-                        "<#9DFF67>▶ <white>Click para restaurar"
-                )
-        );
+        inventory.setItem(11, item(
+                Material.LIME_CONCRETE,
+                "<#9DFF67><bold>Confirmar",
+                "<gray>Reemplazar el inventario del jugador.",
+                "<dark_gray> ",
+                "<#9DFF67>▶ <white>Click para restaurar"
+        ));
 
-        inventory.setItem(
-                15,
-                item(
-                        Material.RED_CONCRETE,
-                        "<#FF5B78><bold>Cancelar",
-                        "<gray>No realizar ningún cambio."
-                )
-        );
+        inventory.setItem(15, item(
+                Material.RED_CONCRETE,
+                "<#FF5B78><bold>Cancelar",
+                "<gray>No realizar ningún cambio."
+        ));
 
         open(viewer, inventory);
     }
 
     // =====================================================
-    // EVENTOS DE CLICK
+    // EVENTOS
     // =====================================================
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInventoryClick(InventoryClickEvent event) {
-        if (!isRollbackMenu(event.getView().getTopInventory())) {
-            return;
-        }
+        if (!isRollbackMenu(event.getView().getTopInventory())) return;
 
         event.setCancelled(true);
 
-        if (!(event.getWhoClicked() instanceof Player viewer)) {
-            return;
-        }
+        if (!(event.getWhoClicked() instanceof Player viewer)) return;
 
         if (event.getClickedInventory() == null
-                || event.getClickedInventory()
-                != event.getView().getTopInventory()) {
+                || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
 
@@ -750,9 +535,7 @@ public final class RollbackMenu implements Listener {
 
         int slot = event.getRawSlot();
 
-        if (slot < 0 || slot >= event.getView().getTopInventory().getSize()) {
-            return;
-        }
+        if (slot < 0 || slot >= event.getView().getTopInventory().getSize()) return;
 
         switch (holder.type) {
             case PLAYERS -> handlePlayers(viewer, holder, slot);
@@ -793,17 +576,13 @@ public final class RollbackMenu implements Listener {
         }
 
         int index = slotIndex(slot);
-
         if (index < 0) return;
 
         try {
-            List<RollbackManager.PlayerInfo> players =
-                    rollback.getRegisteredPlayers();
-
+            List<RollbackManager.PlayerInfo> players = rollback.getRegisteredPlayers();
             int position = holder.page * 28 + index;
 
             if (position >= players.size()) return;
-
             openProfile(viewer, players.get(position).uuid());
 
         } catch (Exception exception) {
@@ -838,20 +617,14 @@ public final class RollbackMenu implements Listener {
         }
 
         int index = slotIndex(slot);
-
         if (index < 0) return;
 
         try {
-            List<RollbackManager.BackupInfo> backups =
-                    rollback.getBackups(holder.target);
-
+            List<RollbackManager.BackupInfo> backups = rollback.getBackups(holder.target);
             int position = holder.page * 28 + index;
 
             if (position >= backups.size()) return;
-
-            long backupId = backups.get(position).id();
-
-            openBackupPreview(viewer, holder.target, backupId);
+            openBackupPreview(viewer, holder.target, backups.get(position).id());
 
         } catch (Exception exception) {
             error(viewer, "No se pudo abrir el backup.");
@@ -875,41 +648,29 @@ public final class RollbackMenu implements Listener {
         }
 
         int index = slotIndex(slot);
-
         if (index < 0) return;
 
         try {
-            List<RollbackManager.DeathInfo> deaths =
-                    rollback.getDeaths(holder.target);
-
+            List<RollbackManager.DeathInfo> deaths = rollback.getDeaths(holder.target);
             int position = holder.page * 28 + index;
 
             if (position >= deaths.size()) return;
 
-            openDeathActions(
-                    viewer,
-                    holder.target,
-                    deaths.get(position).id()
-            );
+            openDeathActions(viewer, holder.target, deaths.get(position).id());
 
         } catch (Exception exception) {
             error(viewer, "No se pudo abrir la muerte.");
         }
     }
 
-    private void handleDeathActions(
-            Player viewer,
-            MenuHolder holder,
-            int slot
-    ) {
+    private void handleDeathActions(Player viewer, MenuHolder holder, int slot) {
         if (slot == 22) {
             openDeaths(viewer, holder.target, 0);
             return;
         }
 
         try {
-            RollbackManager.DeathInfo death =
-                    findDeath(holder.target, holder.objectId);
+            RollbackManager.DeathInfo death = findDeath(holder.target, holder.objectId);
 
             if (death == null) {
                 error(viewer, "No se encontró esa muerte.");
@@ -917,44 +678,51 @@ public final class RollbackMenu implements Listener {
             }
 
             if (slot == 11) {
-                if (!viewer.hasPermission(
-                        "extraflagskuveru.rollback.teleport")) {
+                if (!viewer.hasPermission("extraflagskuveru.rollback.teleport")) {
                     error(viewer, "No tenés permiso para teletransportarte.");
+                    return;
+                }
+
+                if (!plugin.getConfig().getBoolean("rollback.teleport.enabled", true)) {
+                    error(viewer, "El teletransporte de Rollback está desactivado.");
                     return;
                 }
 
                 if (rollback.teleportToDeath(viewer, death)) {
                     viewer.sendMessage(title(
-                            "<#9DFF67>Te teletransportaste al lugar de la muerte."
+                            "<#9DFF67>Te teletransportaste al lugar exacto de la muerte."
                     ));
                     viewer.closeInventory();
                 } else {
-                    error(viewer, "El mundo de esa muerte no está disponible.");
-                }
+                    World world = death.world() == null
+                            ? null
+                            : Bukkit.getWorld(death.world());
 
-            } else if (slot == 15) {
+                    if (world == null) {
+                        error(viewer, "El mundo donde ocurrió esa muerte no está cargado.");
+                    } else {
+                        error(viewer, "No se pudo completar el teletransporte.");
+                    }
+                }
+                return;
+            }
+
+            if (slot == 15) {
                 if (death.backupId() <= 0) {
                     error(viewer, "Esta muerte no tiene un backup asociado.");
                     return;
                 }
 
-                openRestoreConfirmation(
-                        viewer,
-                        holder.target,
-                        death.backupId()
-                );
+                openRestoreConfirmation(viewer, holder.target, death.backupId());
             }
 
         } catch (Exception exception) {
             error(viewer, "No se pudo realizar la acción.");
+            plugin.getLogger().severe("Rollback death action: " + exception.getMessage());
         }
     }
 
-    private void handleConfirm(
-            Player viewer,
-            MenuHolder holder,
-            int slot
-    ) {
+    private void handleConfirm(Player viewer, MenuHolder holder, int slot) {
         if (slot == 15) {
             openDeaths(viewer, holder.target, 0);
             return;
@@ -975,21 +743,14 @@ public final class RollbackMenu implements Listener {
         }
 
         try {
-            boolean restored = rollback.restore(
-                    viewer,
-                    target,
-                    holder.objectId
-            );
+            boolean restored = rollback.restore(viewer, target, holder.objectId);
 
             if (!restored) {
                 error(viewer, "No se pudo restaurar el backup.");
                 return;
             }
 
-            viewer.sendMessage(title(
-                    "<#9DFF67>Backup restaurado correctamente."
-            ));
-
+            viewer.sendMessage(title("<#9DFF67>Backup restaurado correctamente."));
             target.sendMessage(title(
                     "<#D39BFF>Un administrador restauró un backup de tu inventario."
             ));
@@ -998,17 +759,11 @@ public final class RollbackMenu implements Listener {
 
         } catch (Exception exception) {
             error(viewer, "Error al restaurar el backup.");
-            plugin.getLogger().severe(
-                    "Rollback restore: " + exception.getMessage()
-            );
+            plugin.getLogger().severe("Rollback restore: " + exception.getMessage());
         }
     }
 
-    private void handlePreview(
-            Player viewer,
-            MenuHolder holder,
-            int slot
-    ) {
+    private void handlePreview(Player viewer, MenuHolder holder, int slot) {
         if (slot == 53) {
             openBackups(viewer, holder.target, 0);
         }
@@ -1037,14 +792,10 @@ public final class RollbackMenu implements Listener {
         return -1;
     }
 
-    private RollbackManager.DeathInfo findDeath(
-            UUID target,
-            long deathId
-    ) throws Exception {
+    private RollbackManager.DeathInfo findDeath(UUID target, long deathId)
+            throws Exception {
         for (RollbackManager.DeathInfo death : rollback.getDeaths(target)) {
-            if (death.id() == deathId) {
-                return death;
-            }
+            if (death.id() == deathId) return death;
         }
 
         return null;
@@ -1082,17 +833,11 @@ public final class RollbackMenu implements Listener {
     }
 
     private String coords(double x, double y, double z) {
-        return String.format(
-                Locale.US,
-                "%.1f, %.1f, %.1f",
-                x, y, z
-        );
+        return String.format(Locale.US, "%.1f, %.1f, %.1f", x, y, z);
     }
 
     private String date(long timestamp) {
-        return new SimpleDateFormat(
-                "dd/MM/yyyy HH:mm:ss"
-        ).format(new Date(timestamp));
+        return new SimpleDateFormat("dd/MM/yyyy HH:mm:ss").format(new Date(timestamp));
     }
 
     private void error(Player player, String message) {
