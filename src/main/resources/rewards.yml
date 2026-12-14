@@ -1,0 +1,22 @@
+# Los objetos se guardan completos en SQLite como datos serializados.
+# Los materiales que no entren en una shulker quedan en una nueva shulker.
+consumables:
+  - POTION
+  - SPLASH_POTION
+  - LINGERING_POTION
+  - GOLDEN_APPLE
+  - ENCHANTED_GOLDEN_APPLE
+  - ENDER_PEARL
+  - EXPERIENCE_BOTTLE
+equipment:
+  - SWORD
+  - AXE
+  - PICKAXE
+  - HELMET
+  - CHESTPLATE
+  - LEGGINGS
+  - BOOTS
+  - SHIELD
+  - BOW
+  - CROSSBOW
+  - TRIDENT
