@@ -15,23 +15,15 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
 
     private CombatManager combat;
     private RewardManager rewards;
-
     private RegionMessageManager regions;
     private ProtectionManager protection;
 
-    // =====================================================
-    // ROLLBACK
-    // =====================================================
-
+    // Sistema Rollback
     private RollbackManager rollback;
     private RollbackMenu rollbackMenu;
 
     @Override
     public void onEnable() {
-
-        // =================================================
-        // CONFIGURACIONES
-        // =================================================
 
         saveDefaultConfig();
 
@@ -39,12 +31,11 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
         saveResource("menus.yml", false);
         saveResource("rewards.yml", false);
 
-        // =================================================
+        // ==========================================
         // DATABASE
-        // =================================================
+        // ==========================================
 
         try {
-
             database = new DatabaseManager(this);
             database.open();
 
@@ -54,13 +45,15 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
                     "No se pudo abrir SQLite: " + ex.getMessage()
             );
 
+            ex.printStackTrace();
+
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
 
-        // =================================================
+        // ==========================================
         // MANAGERS EXISTENTES
-        // =================================================
+        // ==========================================
 
         combat = new CombatManager(this);
 
@@ -70,9 +63,9 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
 
         protection = new ProtectionManager(this);
 
-        // =================================================
-        // ROLLBACK MANAGER
-        // =================================================
+        // ==========================================
+        // ROLLBACK
+        // ==========================================
 
         try {
 
@@ -83,17 +76,18 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
         } catch (Exception ex) {
 
             getLogger().severe(
-                    "No se pudo iniciar Rollback: "
-                            + ex.getMessage()
+                    "No se pudo inicializar Rollback: " + ex.getMessage()
             );
+
+            ex.printStackTrace();
 
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
 
-        // =================================================
+        // ==========================================
         // LISTENERS EXISTENTES
-        // =================================================
+        // ==========================================
 
         getServer().getPluginManager().registerEvents(
                 new CombatListener(this), this
@@ -111,28 +105,28 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
                 new MenuListener(this), this
         );
 
-        // =================================================
+        // ==========================================
         // ROLLBACK LISTENER
-        // =================================================
+        // ==========================================
 
         getServer().getPluginManager().registerEvents(
-                new RollbackListener(this, rollback, rollbackMenu),
-                this
+                new RollbackListener(this, rollback, rollbackMenu), this
         );
 
-        // =================================================
-        // COMMANDS EXISTENTES
-        // =================================================
+        // ==========================================
+        // COMMANDS
+        // ==========================================
 
         if (getCommand("efk") != null) {
-            getCommand("efk").setExecutor(
-                    new EfkCommand(this)
-            );
+            getCommand("efk").setExecutor(new EfkCommand(this));
         }
 
         if (getCommand("efkpvp") != null) {
-            getCommand("efkpvp").setExecutor(
-                    new EfkPvpCommand(this)
+
+            getCommand("efkpvp").setExecutor(new EfkPvpCommand(this));
+
+            getCommand("efkpvp").setTabCompleter(
+                    new EfkPvpTabCompleter(this)
             );
         }
 
@@ -142,36 +136,22 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
             );
         }
 
-        // =================================================
-        // REGIONES
-        // =================================================
+        // ==========================================
+        // START MANAGERS
+        // ==========================================
 
         regions.start();
 
-        // =================================================
-        // ENABLED
-        // =================================================
-
-        getLogger().info(
-                "ExtraFlagsKuveru habilitado."
-        );
-
-        getLogger().info(
-                "Sistema de combate y recompensas habilitado."
-        );
-
-        getLogger().info(
-                "Sistema de regiones y protecciones habilitado."
-        );
-
-        getLogger().info(
-                "Sistema Rollback habilitado."
-        );
+        getLogger().info("--------------------------------");
+        getLogger().info("ExtraFlagsKuveru habilitado.");
+        getLogger().info("Sistema Rollback habilitado.");
+        getLogger().info("Autocompletado PvP habilitado.");
+        getLogger().info("--------------------------------");
     }
 
-    // =====================================================
+    // ==========================================
     // DISABLE
-    // =====================================================
+    // ==========================================
 
     @Override
     public void onDisable() {
@@ -184,14 +164,12 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
             database.close();
         }
 
-        getLogger().info(
-                "ExtraFlagsKuveru deshabilitado."
-        );
+        getLogger().info("ExtraFlagsKuveru deshabilitado.");
     }
 
-    // =====================================================
+    // ==========================================
     // RELOAD
-    // =====================================================
+    // ==========================================
 
     public void reloadPlugin() {
 
@@ -206,9 +184,9 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
         }
     }
 
-    // =====================================================
-    // GETTERS EXISTENTES
-    // =====================================================
+    // ==========================================
+    // GETTERS
+    // ==========================================
 
     public DatabaseManager database() {
         return database;
@@ -229,10 +207,6 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
     public ProtectionManager protection() {
         return protection;
     }
-
-    // =====================================================
-    // ROLLBACK GETTERS
-    // =====================================================
 
     public RollbackManager rollback() {
         return rollback;
