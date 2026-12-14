@@ -13,6 +13,7 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
 
     private DatabaseManager database;
 
+    // Managers existentes
     private CombatManager combat;
     private RewardManager rewards;
     private RegionMessageManager regions;
@@ -24,6 +25,10 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
 
     @Override
     public void onEnable() {
+
+        // ==========================================
+        // CONFIGURACIONES
+        // ==========================================
 
         saveDefaultConfig();
 
@@ -71,6 +76,8 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
 
             rollback = new RollbackManager(this, database);
 
+            // RollbackMenu se registra como listener
+            // desde su propio constructor.
             rollbackMenu = new RollbackMenu(this, rollback);
 
         } catch (Exception ex) {
@@ -110,7 +117,7 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
         // ==========================================
 
         getServer().getPluginManager().registerEvents(
-                new RollbackListener(this, rollback, rollbackMenu), this
+                new RollbackListener(this, rollback), this
         );
 
         // ==========================================
@@ -118,12 +125,16 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
         // ==========================================
 
         if (getCommand("efk") != null) {
-            getCommand("efk").setExecutor(new EfkCommand(this));
+            getCommand("efk").setExecutor(
+                    new EfkCommand(this)
+            );
         }
 
         if (getCommand("efkpvp") != null) {
 
-            getCommand("efkpvp").setExecutor(new EfkPvpCommand(this));
+            getCommand("efkpvp").setExecutor(
+                    new EfkPvpCommand(this)
+            );
 
             getCommand("efkpvp").setTabCompleter(
                     new EfkPvpTabCompleter(this)
@@ -142,8 +153,13 @@ public final class ExtraFlagsKuveru extends JavaPlugin {
 
         regions.start();
 
+        // ==========================================
+        // CONSOLA
+        // ==========================================
+
         getLogger().info("--------------------------------");
         getLogger().info("ExtraFlagsKuveru habilitado.");
+        getLogger().info("Database SQLite conectado.");
         getLogger().info("Sistema Rollback habilitado.");
         getLogger().info("Autocompletado PvP habilitado.");
         getLogger().info("--------------------------------");
