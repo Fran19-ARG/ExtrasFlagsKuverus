@@ -3,25 +3,35 @@ version: 1.0.0
 main: com.kuveru.extraflags.ExtraFlagsKuveru
 api-version: '1.21'
 author: _Fran19
-description: Sistemas de proteccion, regiones y recompensas PvP para Kuveru Network.
+description: Sistemas de proteccion, regiones, recompensas PvP y backups para Kuveru Network.
 softdepend: [WorldGuard, WorldEdit, PvPManager, ByteClans]
+
 commands:
   efk:
     description: Administracion de ExtraFlagsKuveru
     usage: /efk reload
     permission: extraflagskuveru.admin
+
   efkpvp:
-    description: Gestion de recompensas PvP
-    usage: /efkpvp <preview|info|clear|devolver|claim>
+    description: Gestion de recompensas PvP y rollback
+    usage: /efkpvp <preview|info|clear|devolver|claim|rollback>
     permission: extraflagskuveru.pvp
+
   kuverumenu:
     description: Menu de Kuveru
     aliases: [efkmenu]
     permission: extraflagskuveru.menu
+
 permissions:
   extraflagskuveru.admin:
     default: op
+
   extraflagskuveru.pvp:
     default: op
+
+  extraflagskuveru.rollback:
+    description: Permite consultar y restaurar backups de jugadores
+    default: op
+
   extraflagskuveru.menu:
     default: true
