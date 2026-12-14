@@ -1,18 +1,15 @@
-
 package com.kuveru.extraflags.managers;
 
 import com.kuveru.extraflags.ExtraFlagsKuveru;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -23,690 +20,644 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 
 import java.text.SimpleDateFormat;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
 
 public final class RollbackMenu implements Listener {
 
+    private static final LegacyComponentSerializer LEGACY =
+            LegacyComponentSerializer.legacyAmpersand();
+
+    private static final int SIZE = 54;
+    private static final int PAGE_SIZE = 28;
+
     private final ExtraFlagsKuveru plugin;
     private final RollbackManager rollback;
-    private final MiniMessage mini = MiniMessage.miniMessage();
 
-    private static final String PURPLE = "<#B52CDA>";
-    private static final String PINK = "<#E05BFA>";
-    private static final String LIGHT = "<#E9B5FF>";
-    private static final String GREEN = "<#9DFF67>";
-    private static final String RED = "<#FF5B78>";
-
-    public RollbackMenu(ExtraFlagsKuveru plugin, RollbackManager rollback) {
+    public RollbackMenu(
+            ExtraFlagsKuveru plugin,
+            RollbackManager rollback
+    ) {
         this.plugin = plugin;
         this.rollback = rollback;
+
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
-    private enum MenuType {
-        PLAYERS, PROFILE, BACKUPS, DEATHS,
-        DEATH_ACTIONS, PREVIEW, CONFIRM
+    // =========================================================
+    // JUGADORES
+    // =========================================================
+
+    public void openPlayers(Player viewer) {
+        openPlayers(viewer, 0);
     }
 
-    private static final class MenuHolder implements InventoryHolder {
-        private final MenuType type;
-        private final UUID target;
-        private final long objectId;
-        private final int page;
-        private Inventory inventory;
+    private void openPlayers(Player viewer, int page) {
 
-        private MenuHolder(MenuType type, UUID target, long objectId, int page) {
-            this.type = type;
-            this.target = target;
-            this.objectId = objectId;
-            this.page = page;
-        }
+        List<OfflinePlayer> players = new ArrayList<>();
 
-        @Override
-        public Inventory getInventory() {
-            return inventory;
-        }
-    }
-
-    // =====================================================
-    // ESTILO
-    // =====================================================
-
-    private Component title(String value) {
-        return mini.deserialize(value);
-    }
-
-    private ItemStack item(Material material, String name, String... lore) {
-        ItemStack stack = new ItemStack(material);
-        ItemMeta meta = stack.getItemMeta();
-
-        meta.displayName(title(name));
-
-        List<Component> lines = new ArrayList<>();
-        for (String line : lore) {
-            lines.add(title(line));
-        }
-
-        meta.lore(lines);
-        stack.setItemMeta(meta);
-        return stack;
-    }
-
-    private ItemStack glass(Material material) {
-        return item(material, "<dark_gray> ");
-    }
-
-    private void decorate(Inventory inventory) {
-        int size = inventory.getSize();
-
-        ItemStack black = glass(Material.BLACK_STAINED_GLASS_PANE);
-        ItemStack purple = glass(Material.PURPLE_STAINED_GLASS_PANE);
-        ItemStack magenta = glass(Material.MAGENTA_STAINED_GLASS_PANE);
-
-        // Fondo negro.
-        for (int i = 0; i < size; i++) {
-            inventory.setItem(i, black);
-        }
-
-        if (size == 54) {
-            // Borde superior.
-            for (int i = 0; i < 9; i++) {
-                inventory.setItem(i, black);
+        for (OfflinePlayer offline : Bukkit.getOfflinePlayers()) {
+            if (offline.getUniqueId() != null && offline.getName() != null) {
+                players.add(offline);
             }
-
-            inventory.setItem(0, purple);
-            inventory.setItem(2, magenta);
-            inventory.setItem(3, purple);
-            inventory.setItem(4, magenta);
-            inventory.setItem(5, purple);
-            inventory.setItem(6, magenta);
-            inventory.setItem(8, purple);
-
-            // Laterales.
-            inventory.setItem(9, purple);
-            inventory.setItem(17, purple);
-            inventory.setItem(18, black);
-            inventory.setItem(26, black);
-            inventory.setItem(27, black);
-            inventory.setItem(35, black);
-            inventory.setItem(36, purple);
-            inventory.setItem(44, purple);
-
-            // Borde inferior.
-            for (int i = 45; i < 54; i++) {
-                inventory.setItem(i, black);
-            }
-
-            inventory.setItem(45, purple);
-            inventory.setItem(47, magenta);
-            inventory.setItem(48, purple);
-            inventory.setItem(49, magenta);
-            inventory.setItem(50, purple);
-            inventory.setItem(51, magenta);
-            inventory.setItem(53, purple);
-
-        } else if (size == 27) {
-            // Menús pequeños.
-            inventory.setItem(0, purple);
-            inventory.setItem(2, magenta);
-            inventory.setItem(3, purple);
-            inventory.setItem(4, magenta);
-            inventory.setItem(5, purple);
-            inventory.setItem(6, magenta);
-            inventory.setItem(8, purple);
-
-            inventory.setItem(9, purple);
-            inventory.setItem(17, purple);
-
-            inventory.setItem(18, purple);
-            inventory.setItem(20, magenta);
-            inventory.setItem(21, purple);
-            inventory.setItem(22, magenta);
-            inventory.setItem(23, purple);
-            inventory.setItem(24, magenta);
-            inventory.setItem(26, purple);
         }
-    }
 
-    private Inventory create(
-            MenuType type,
-            UUID target,
-            long objectId,
-            int page,
-            int size,
-            String name
-    ) {
-        MenuHolder holder = new MenuHolder(type, target, objectId, page);
-
-        Inventory inventory = Bukkit.createInventory(
-                holder,
-                size,
-                title(name)
+        players.sort((a, b) ->
+                a.getName().compareToIgnoreCase(b.getName())
         );
 
-        holder.inventory = inventory;
-        decorate(inventory);
-        return inventory;
+        MenuHolder holder = new MenuHolder(
+                MenuType.PLAYERS,
+                null,
+                page,
+                -1
+        );
+
+        Inventory inventory = createInventory(
+                holder,
+                "&#9DFF67● &8Rollback &7| &fJugadores"
+        );
+
+        fillBackground(inventory);
+
+        int start = page * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, players.size());
+
+        int[] slots = contentSlots();
+
+        int index = 0;
+
+        for (int i = start; i < end; i++) {
+
+            OfflinePlayer offline = players.get(i);
+
+            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+            SkullMeta meta = (SkullMeta) head.getItemMeta();
+
+            if (meta != null) {
+                meta.setOwningPlayer(offline);
+
+                meta.displayName(color(
+                        "&#D39BFF● &f" + offline.getName()
+                ));
+
+                List<Component> lore = new ArrayList<>();
+
+                lore.add(color("&8Información del jugador"));
+                lore.add(Component.empty());
+
+                lore.add(color(
+                        "&7Estado: "
+                                + (offline.isOnline()
+                                ? "&#96FF5DEn línea"
+                                : "&cDesconectado")
+                ));
+
+                lore.add(Component.empty());
+                lore.add(color("&#9DFF67▶ &fClick para abrir perfil"));
+
+                meta.lore(lore);
+                head.setItemMeta(meta);
+            }
+
+            inventory.setItem(slots[index++], head);
+        }
+
+        addNavigation(inventory, page, players.size());
+
+        inventory.setItem(
+                45,
+                createItem(
+                        Material.BARRIER,
+                        "&c✘ Cerrar",
+                        "&7Cerrar este menú."
+                )
+        );
+
+        holder.setInventory(inventory);
+        viewer.openInventory(inventory);
     }
 
-    private void open(Player player, Inventory inventory) {
-        player.openInventory(inventory);
+    // =========================================================
+    // PERFIL
+    // =========================================================
+
+    public void openProfile(Player viewer, OfflinePlayer target) {
+
+        MenuHolder holder = new MenuHolder(
+                MenuType.PROFILE,
+                target.getUniqueId(),
+                0,
+                -1
+        );
+
+        Inventory inventory = createInventory(
+                holder,
+                "&#D39BFF● &8Perfil &7| &f" + target.getName()
+        );
+
+        fillBackground(inventory);
+
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        SkullMeta skull = (SkullMeta) head.getItemMeta();
+
+        if (skull != null) {
+            skull.setOwningPlayer(target);
+
+            skull.displayName(color(
+                    "&#D39BFF● &f" + target.getName()
+            ));
+
+            skull.lore(List.of(
+                    color("&8Información del jugador"),
+                    Component.empty(),
+                    color("&7UUID: &f" + target.getUniqueId()),
+                    color("&7Estado: " + (
+                            target.isOnline()
+                                    ? "&#96FF5DEn línea"
+                                    : "&cDesconectado"
+                    ))
+            ));
+
+            head.setItemMeta(skull);
+        }
+
+        inventory.setItem(13, head);
+
+        inventory.setItem(
+                20,
+                createItem(
+                        Material.CHEST,
+                        "&#39DAFFᴛᴜꜱ ʙᴀᴄᴋᴜᴘꜱ",
+                        "&7Consultar las copias de seguridad.",
+                        "",
+                        "&#39DAFF▶ &fClick para abrir"
+                )
+        );
+
+        inventory.setItem(
+                24,
+                createItem(
+                        Material.PAPER,
+                        "&#FF8A3Dʜɪꜱᴛᴏʀɪᴀʟ ᴅᴇ ᴍᴜᴇʀᴛᴇꜱ",
+                        "&7Consultar las muertes registradas.",
+                        "",
+                        "&#FF8A3D▶ &fClick para abrir"
+                )
+        );
+
+        inventory.setItem(
+                49,
+                createItem(
+                        Material.ARROW,
+                        "&7Volver",
+                        "&8Volver a la lista de jugadores."
+                )
+        );
+
+        holder.setInventory(inventory);
+        viewer.openInventory(inventory);
     }
 
-    private boolean isRollbackMenu(Inventory inventory) {
-        return inventory.getHolder(false) instanceof MenuHolder;
+    // =========================================================
+    // BACKUPS
+    // =========================================================
+
+    public void openBackups(
+            Player viewer,
+            OfflinePlayer target
+    ) {
+        openBackups(viewer, target, 0);
     }
 
-    // =====================================================
-    // JUGADORES
-    // =====================================================
+    private void openBackups(
+            Player viewer,
+            OfflinePlayer target,
+            int page
+    ) {
 
-    public void openPlayers(Player viewer, int page) {
-        if (!viewer.hasPermission("extraflagskuveru.rollback")) {
-            error(viewer, "No tenés permiso para utilizar Rollback.");
+        List<RollbackManager.BackupInfo> backups =
+                rollback.getBackups(target.getUniqueId());
+
+        MenuHolder holder = new MenuHolder(
+                MenuType.BACKUPS,
+                target.getUniqueId(),
+                page,
+                -1
+        );
+
+        Inventory inventory = createInventory(
+                holder,
+                "&#39DAFF● &8Backups &7| &f" + target.getName()
+        );
+
+        fillBackground(inventory);
+
+        int start = page * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, backups.size());
+
+        int[] slots = contentSlots();
+
+        int index = 0;
+
+        for (int i = start; i < end; i++) {
+
+            RollbackManager.BackupInfo backup = backups.get(i);
+
+            Material material = backup.returned()
+                    ? Material.GRAY_SHULKER_BOX
+                    : Material.CHEST;
+
+            inventory.setItem(
+                    slots[index++],
+                    createItem(
+                            material,
+                            "&#39DAFF● &fBackup #" + backup.id(),
+                            "&8Información del backup",
+                            "",
+                            "&7Jugador: &f" + backup.playerName(),
+                            "&7Motivo: &f" + backup.reason(),
+                            "&7Fecha: &f" + formatDate(backup.createdAt()),
+                            "",
+                            "&7Devuelto: " + (
+                                    backup.returned()
+                                            ? "&aSí"
+                                            : "&cNo"
+                            ),
+                            "",
+                            "&#39DAFF▶ &fClick para visualizar"
+                    )
+            );
+        }
+
+        addNavigation(inventory, page, backups.size());
+
+        inventory.setItem(
+                45,
+                createItem(
+                        Material.ARROW,
+                        "&7Volver",
+                        "&8Volver al perfil."
+                )
+        );
+
+        holder.setInventory(inventory);
+        viewer.openInventory(inventory);
+    }
+
+    // =========================================================
+    // VISTA PREVIA DEL BACKUP
+    // =========================================================
+
+    private void openBackupPreview(
+            Player viewer,
+            UUID targetUuid,
+            long backupId
+    ) {
+
+        RollbackManager.BackupData backup =
+                rollback.getBackupContents(backupId);
+
+        if (backup == null) {
+            viewer.sendMessage("§cNo se pudo leer ese backup.");
             return;
         }
 
-        try {
-            List<RollbackManager.PlayerInfo> players =
-                    rollback.getRegisteredPlayers();
-
-            int currentPage = Math.max(0, page);
-
-            Inventory inventory = create(
-                    MenuType.PLAYERS, null, 0, currentPage, 54,
-                    "<dark_gray>● " + PURPLE + "<bold>KUVERU</bold> <dark_gray>│ "
-                            + LIGHT + "<underlined>Rollback</underlined>"
-            );
-
-            int start = currentPage * 28;
-            int end = Math.min(start + 28, players.size());
-            int[] slots = contentSlots();
-            int index = 0;
-
-            for (int i = start; i < end; i++) {
-                RollbackManager.PlayerInfo info = players.get(i);
-                OfflinePlayer offline = Bukkit.getOfflinePlayer(info.uuid());
-
-                ItemStack head = new ItemStack(Material.PLAYER_HEAD);
-                SkullMeta meta = (SkullMeta) head.getItemMeta();
-
-                meta.setOwningPlayer(offline);
-                meta.displayName(title(LIGHT + "<bold>" + info.name()));
-
-                meta.lore(List.of(
-                        title("<dark_gray>Perfil de jugador"),
-                        title("<gray>Último backup:"),
-                        title(PURPLE + "◆ <white>" + date(info.lastBackup())),
-                        title("<dark_gray> "),
-                        title(PINK + "▶ <white>Click para consultar")
-                ));
-
-                head.setItemMeta(meta);
-                inventory.setItem(slots[index++], head);
-            }
-
-            inventory.setItem(48, item(
-                    Material.ARROW,
-                    PURPLE + "<bold>Anterior",
-                    "<gray>Ir a la página anterior."
-            ));
-
-            inventory.setItem(49, item(
-                    Material.PLAYER_HEAD,
-                    LIGHT + "<bold>Jugadores",
-                    "<gray>Registros encontrados: <white>" + players.size(),
-                    "<dark_gray> ",
-                    PURPLE + "◆ <gray>Página: <white>" + (currentPage + 1)
-            ));
-
-            inventory.setItem(50, item(
-                    Material.ARROW,
-                    PINK + "<bold>Siguiente",
-                    "<gray>Ver más jugadores."
-            ));
-
-            inventory.setItem(45, item(
-                    Material.BARRIER,
-                    RED + "<bold>Cerrar",
-                    "<gray>Cerrar el menú."
-            ));
-
-            open(viewer, inventory);
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo cargar la lista de jugadores.");
-            plugin.getLogger().severe(
-                    "Rollback players: " + exception.getMessage()
-            );
-        }
-    }
-
-    // =====================================================
-    // PERFIL
-    // =====================================================
-
-    public void openProfile(Player viewer, UUID target) {
-        OfflinePlayer offline = Bukkit.getOfflinePlayer(target);
-        String name = offline.getName() != null
-                ? offline.getName()
-                : target.toString();
-
-        Inventory inventory = create(
-                MenuType.PROFILE, target, 0, 0, 54,
-                PURPLE + "<bold>KUVERU</bold> <dark_gray>│ "
-                        + LIGHT + "<underlined>Perfil</underlined>"
+        MenuHolder holder = new MenuHolder(
+                MenuType.BACKUP_PREVIEW,
+                targetUuid,
+                0,
+                backupId
         );
 
-        try {
-            int deaths = rollback.getDeathCount(target);
-            int backups = rollback.getBackups(target).size();
+        Inventory inventory = createInventory(
+                holder,
+                "&#39DAFF● &8Vista previa &7| &f#" + backupId
+        );
 
-            inventory.setItem(13, item(
-                    Material.PLAYER_HEAD,
-                    LIGHT + "<bold>" + name,
-                    "<gray>Información del jugador",
-                    "<dark_gray> ",
-                    PURPLE + "◆ <gray>Backups: <white>" + backups,
-                    PINK + "◆ <gray>Muertes: <white>" + deaths
-            ));
+        fillBackground(inventory);
 
-            inventory.setItem(20, item(
-                    Material.CHEST,
-                    LIGHT + "<bold>Historial de backups",
-                    "<gray>Consultar las copias de seguridad.",
-                    "<dark_gray> ",
-                    PURPLE + "◆ <gray>Registros: <white>" + backups,
-                    "<dark_gray> ",
-                    PINK + "▶ <white>Click para abrir"
-            ));
+        ItemStack[] storage = backup.getStorage();
 
-            inventory.setItem(24, item(
-                    Material.SKELETON_SKULL,
-                    LIGHT + "<bold>Historial de muertes",
-                    "<gray>Consultar las muertes registradas.",
-                    "<dark_gray> ",
-                    PURPLE + "◆ <gray>Registros: <white>" + deaths,
-                    "<dark_gray> ",
-                    PINK + "▶ <white>Click para abrir"
-            ));
+        if (storage != null) {
+            for (int i = 0; i < Math.min(storage.length, 36); i++) {
 
-            inventory.setItem(49, item(
-                    Material.ARROW,
-                    LIGHT + "<bold>Volver",
-                    "<gray>Regresar a los jugadores."
-            ));
+                ItemStack item = storage[i];
 
-            open(viewer, inventory);
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo cargar el perfil.");
-        }
-    }
-
-    // =====================================================
-    // BACKUPS
-    // =====================================================
-
-    public void openBackups(Player viewer, UUID target, int page) {
-        try {
-            List<RollbackManager.BackupInfo> backups =
-                    rollback.getBackups(target);
-
-            int currentPage = Math.max(0, page);
-
-            Inventory inventory = create(
-                    MenuType.BACKUPS, target, 0, currentPage, 54,
-                    PURPLE + "<bold>KUVERU</bold> <dark_gray>│ "
-                            + LIGHT + "<underlined>Backups</underlined>"
-            );
-
-            int start = currentPage * 28;
-            int end = Math.min(start + 28, backups.size());
-            int[] slots = contentSlots();
-            int index = 0;
-
-            for (int i = start; i < end; i++) {
-                RollbackManager.BackupInfo backup = backups.get(i);
-
-                inventory.setItem(slots[index++], item(
-                        Material.CHEST,
-                        LIGHT + "<bold>Backup #" + backup.id(),
-                        "<dark_gray>Información del registro",
-                        "<gray>Motivo: <white>" + backup.reason(),
-                        "<gray>Mundo: <white>" + backup.world(),
-                        "<gray>Fecha: <white>" + date(backup.createdAt()),
-                        "<dark_gray> ",
-                        PINK + "▶ <white>Click para visualizar"
-                ));
+                if (item != null && !item.getType().isAir()) {
+                    inventory.setItem(i, item.clone());
+                }
             }
-
-            inventory.setItem(48, item(
-                    Material.ARROW,
-                    PURPLE + "<bold>Anterior",
-                    "<gray>Ir a la página anterior."
-            ));
-
-            inventory.setItem(49, item(
-                    Material.BOOK,
-                    LIGHT + "<bold>Backups",
-                    "<gray>Total: <white>" + backups.size(),
-                    "<gray>Página: <white>" + (currentPage + 1)
-            ));
-
-            inventory.setItem(50, item(
-                    Material.ARROW,
-                    PINK + "<bold>Siguiente",
-                    "<gray>Ver más backups."
-            ));
-
-            inventory.setItem(45, item(
-                    Material.ARROW,
-                    LIGHT + "<bold>Volver",
-                    "<gray>Regresar al perfil."
-            ));
-
-            open(viewer, inventory);
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo cargar el historial de backups.");
         }
-    }
 
-    // =====================================================
-    // MUERTES
-    // =====================================================
+        ItemStack[] armor = backup.getArmor();
 
-    public void openDeaths(Player viewer, UUID target, int page) {
-        try {
-            List<RollbackManager.DeathInfo> deaths =
-                    rollback.getDeaths(target);
+        if (armor != null) {
 
-            int currentPage = Math.max(0, page);
+            int[] armorSlots = {45, 46, 47, 48};
 
-            Inventory inventory = create(
-                    MenuType.DEATHS, target, 0, currentPage, 54,
-                    PURPLE + "<bold>KUVERU</bold> <dark_gray>│ "
-                            + LIGHT + "<underlined>Muertes</underlined>"
-            );
+            for (int i = 0; i < Math.min(armor.length, 4); i++) {
 
-            int start = currentPage * 28;
-            int end = Math.min(start + 28, deaths.size());
-            int[] slots = contentSlots();
-            int index = 0;
+                ItemStack item = armor[i];
 
-            for (int i = start; i < end; i++) {
-                RollbackManager.DeathInfo death = deaths.get(i);
-
-                String killer = death.attackerName() == null
-                        ? "Ninguno"
-                        : death.attackerName();
-
-                inventory.setItem(slots[index++], item(
-                        Material.PAPER,
-                        LIGHT + "<bold>Muerte #" + death.id(),
-                        "<dark_gray>Registro de muerte",
-                        "<gray>Causa: <white>" + cause(death.cause()),
-                        "<gray>Asesino: <white>" + killer,
-                        "<gray>Mundo: <white>" + death.world(),
-                        "<gray>Ubicación: <white>"
-                                + coords(death.x(), death.y(), death.z()),
-                        "<gray>Fecha: <white>" + date(death.createdAt()),
-                        "<dark_gray> ",
-                        PINK + "▶ <white>Click para consultar"
-                ));
+                if (item != null && !item.getType().isAir()) {
+                    inventory.setItem(
+                            armorSlots[i],
+                            item.clone()
+                    );
+                }
             }
-
-            inventory.setItem(48, item(
-                    Material.ARROW,
-                    PURPLE + "<bold>Anterior",
-                    "<gray>Ir a la página anterior."
-            ));
-
-            inventory.setItem(49, item(
-                    Material.SKELETON_SKULL,
-                    LIGHT + "<bold>Muertes",
-                    "<gray>Total: <white>" + deaths.size(),
-                    "<gray>Página: <white>" + (currentPage + 1)
-            ));
-
-            inventory.setItem(50, item(
-                    Material.ARROW,
-                    PINK + "<bold>Siguiente",
-                    "<gray>Ver más muertes."
-            ));
-
-            inventory.setItem(45, item(
-                    Material.ARROW,
-                    LIGHT + "<bold>Volver",
-                    "<gray>Regresar al perfil."
-            ));
-
-            open(viewer, inventory);
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo cargar el historial de muertes.");
         }
+
+        ItemStack offhand = backup.getOffhand();
+
+        if (offhand != null && !offhand.getType().isAir()) {
+            inventory.setItem(49, offhand.clone());
+        }
+
+        inventory.setItem(
+                50,
+                createItem(
+                        Material.LIME_DYE,
+                        "&#96FF5Dᴅᴇᴠᴏʟᴠᴇʀ ᴏʙᴊᴇᴛᴏꜱ",
+                        "&7Añadir los objetos al inventario actual.",
+                        "&7No reemplaza el inventario actual.",
+                        "",
+                        "&#96FF5D▶ &fClick para devolver"
+                )
+        );
+
+        inventory.setItem(
+                53,
+                createItem(
+                        Material.ARROW,
+                        "&7Volver",
+                        "&8Volver a los backups."
+                )
+        );
+
+        holder.setInventory(inventory);
+        viewer.openInventory(inventory);
     }
 
-    // =====================================================
+    // =========================================================
+    // HISTORIAL DE MUERTES
+    // =========================================================
+
+    public void openDeaths(
+            Player viewer,
+            OfflinePlayer target
+    ) {
+        openDeaths(viewer, target, 0);
+    }
+
+    private void openDeaths(
+            Player viewer,
+            OfflinePlayer target,
+            int page
+    ) {
+
+        List<RollbackManager.DeathInfo> deaths =
+                rollback.getDeaths(target.getUniqueId());
+
+        MenuHolder holder = new MenuHolder(
+                MenuType.DEATHS,
+                target.getUniqueId(),
+                page,
+                -1
+        );
+
+        Inventory inventory = createInventory(
+                holder,
+                "&#FF8A3D● &8Muertes &7| &f" + target.getName()
+        );
+
+        fillBackground(inventory);
+
+        int start = page * PAGE_SIZE;
+        int end = Math.min(start + PAGE_SIZE, deaths.size());
+
+        int[] slots = contentSlots();
+
+        int index = 0;
+
+        for (int i = start; i < end; i++) {
+
+            RollbackManager.DeathInfo death = deaths.get(i);
+
+            inventory.setItem(
+                    slots[index++],
+                    createItem(
+                            Material.SKELETON_SKULL,
+                            "&#FF6B6B● &fMuerte #" + death.id(),
+                            "&8Información de la muerte",
+                            "",
+                            "&7Jugador: &f" + death.playerName(),
+                            "&7Causa: &f" + death.cause(),
+                            "&7Atacante: &f" + (
+                                    death.attackerName() == null
+                                            ? "Ninguno"
+                                            : death.attackerName()
+                            ),
+                            "&7Mundo: &f" + death.world(),
+                            "&7Fecha: &f" + formatDate(death.createdAt()),
+                            "",
+                            "&#FF8A3D▶ &fClick para ver acciones"
+                    )
+            );
+        }
+
+        addNavigation(inventory, page, deaths.size());
+
+        inventory.setItem(
+                45,
+                createItem(
+                        Material.ARROW,
+                        "&7Volver",
+                        "&8Volver al perfil."
+                )
+        );
+
+        holder.setInventory(inventory);
+        viewer.openInventory(inventory);
+    }
+
+    // =========================================================
     // ACCIONES DE MUERTE
-    // =====================================================
+    // =========================================================
 
-    public void openDeathActions(Player viewer, UUID target, long deathId) {
-        try {
-            RollbackManager.DeathInfo death = findDeath(target, deathId);
+    private void openDeathActions(
+            Player viewer,
+            UUID targetUuid,
+            RollbackManager.DeathInfo death
+    ) {
 
-            if (death == null) {
-                error(viewer, "No se encontró esa muerte.");
-                return;
-            }
-
-            Inventory inventory = create(
-                    MenuType.DEATH_ACTIONS, target, deathId, 0, 27,
-                    PURPLE + "<bold>KUVERU</bold> <dark_gray>│ "
-                            + LIGHT + "<underlined>Muerte #" + deathId + "</underlined>"
-            );
-
-            inventory.setItem(13, item(
-                    Material.PAPER,
-                    LIGHT + "<bold>Detalle de la muerte",
-                    "<gray>Causa: <white>" + cause(death.cause()),
-                    "<gray>Mundo: <white>" + death.world(),
-                    "<gray>Ubicación: <white>"
-                            + coords(death.x(), death.y(), death.z()),
-                    "<gray>Fecha: <white>" + date(death.createdAt())
-            ));
-
-            inventory.setItem(11, item(
-                    Material.ENDER_PEARL,
-                    LIGHT + "<bold>Ir a la ubicación",
-                    "<gray>Teletransportarse al lugar exacto",
-                    "<gray>donde ocurrió la muerte.",
-                    "<dark_gray> ",
-                    PINK + "▶ <white>Click para teletransportarse"
-            ));
-
-            inventory.setItem(15, item(
-                    Material.CHEST,
-                    LIGHT + "<bold>Devolver objetos",
-                    "<gray>Restaurar los objetos del backup",
-                    "<gray>asociado a esta muerte.",
-                    "<dark_gray> ",
-                    PINK + "▶ <white>Click para continuar"
-            ));
-
-            inventory.setItem(22, item(
-                    Material.ARROW,
-                    LIGHT + "<bold>Volver",
-                    "<gray>Regresar al historial."
-            ));
-
-            open(viewer, inventory);
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo abrir el detalle de la muerte.");
-        }
-    }
-
-    // =====================================================
-    // VISOR DE BACKUP
-    // =====================================================
-
-    public void openBackupPreview(Player viewer, UUID target, long backupId) {
-        try {
-            RollbackManager.InventorySnapshot snapshot =
-                    rollback.getBackupContents(backupId);
-
-            if (snapshot == null) {
-                error(viewer, "No se encontró ese backup.");
-                return;
-            }
-
-            Inventory inventory = create(
-                    MenuType.PREVIEW, target, backupId, 0, 54,
-                    PURPLE + "<bold>KUVERU</bold> <dark_gray>│ "
-                            + LIGHT + "<underlined>Backup #" + backupId + "</underlined>"
-            );
-
-            ItemStack[] contents = snapshot.inventory();
-
-            for (int i = 0; i < Math.min(contents.length, 36); i++) {
-                if (contents[i] != null
-                        && contents[i].getType() != Material.AIR) {
-                    inventory.setItem(i, contents[i].clone());
-                }
-            }
-
-            ItemStack[] armor = snapshot.armor();
-            int[] armorSlots = {17, 26, 35, 44};
-            int[] armorIndexes = {3, 2, 1, 0};
-
-            for (int i = 0; i < armorSlots.length; i++) {
-                int armorIndex = armorIndexes[i];
-
-                if (armor != null && armor.length > armorIndex
-                        && armor[armorIndex] != null
-                        && armor[armorIndex].getType() != Material.AIR) {
-                    inventory.setItem(armorSlots[i], armor[armorIndex].clone());
-                }
-            }
-
-            ItemStack[] offhand = snapshot.offhand();
-
-            if (offhand != null && offhand.length > 0
-                    && offhand[0] != null
-                    && offhand[0].getType() != Material.AIR) {
-                inventory.setItem(40, offhand[0].clone());
-            }
-
-            inventory.setItem(49, item(
-                    Material.EXPERIENCE_BOTTLE,
-                    LIGHT + "<bold>Nivel y experiencia",
-                    "<gray>Nivel: <white>" + snapshot.level(),
-                    "<gray>Experiencia: <white>" + snapshot.totalExp()
-            ));
-
-            inventory.setItem(53, item(
-                    Material.ARROW,
-                    LIGHT + "<bold>Volver",
-                    "<gray>Regresar al historial."
-            ));
-
-            open(viewer, inventory);
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo visualizar el backup.");
-            plugin.getLogger().severe(
-                    "Backup preview: " + exception.getMessage()
-            );
-        }
-    }
-
-    // =====================================================
-    // CONFIRMAR RESTAURACIÓN
-    // =====================================================
-
-    public void openRestoreConfirmation(Player viewer, UUID target, long backupId) {
-        Inventory inventory = create(
-                MenuType.CONFIRM, target, backupId, 0, 27,
-                PURPLE + "<bold>KUVERU</bold> <dark_gray>│ "
-                        + LIGHT + "<underlined>Restauración</underlined>"
+        MenuHolder holder = new MenuHolder(
+                MenuType.DEATH_ACTIONS,
+                targetUuid,
+                0,
+                death.backupId()
         );
 
-        inventory.setItem(13, item(
-                Material.CHEST,
-                LIGHT + "<bold>Confirmar restauración",
-                "<gray>Vas a reemplazar el inventario",
-                "<gray>actual del jugador.",
-                "<dark_gray> ",
-                "<#FFCF70>Esta acción modificará sus objetos."
-        ));
+        holder.death = death;
 
-        inventory.setItem(11, item(
-                Material.LIME_CONCRETE,
-                GREEN + "<bold>Confirmar",
-                "<gray>Restaurar el inventario guardado.",
-                "<dark_gray> ",
-                GREEN + "▶ <white>Click para restaurar"
-        ));
+        Inventory inventory = createInventory(
+                holder,
+                "&#FF8A3D● &8Acciones de muerte"
+        );
 
-        inventory.setItem(15, item(
-                Material.RED_CONCRETE,
-                RED + "<bold>Cancelar",
-                "<gray>No realizar ningún cambio."
-        ));
+        fillBackground(inventory);
 
-        open(viewer, inventory);
+        inventory.setItem(
+                11,
+                createItem(
+                        Material.ENDER_PEARL,
+                        "&#39DAFFᴛᴇʟᴇᴛʀᴀɴꜱᴘᴏʀᴛᴀʀ",
+                        "&7Ir a la ubicación exacta de la muerte.",
+                        "",
+                        "&#39DAFF▶ &fClick para teletransportarte"
+                )
+        );
+
+        inventory.setItem(
+                15,
+                createItem(
+                        Material.CHEST,
+                        "&#96FF5Dᴅᴇᴠᴏʟᴠᴇʀ ᴏʙᴊᴇᴛᴏꜱ",
+                        "&7Devolver los objetos del backup asociado.",
+                        "&7No reemplaza el inventario actual.",
+                        "",
+                        "&#96FF5D▶ &fClick para devolver"
+                )
+        );
+
+        inventory.setItem(
+                22,
+                createItem(
+                        Material.ARROW,
+                        "&7Volver",
+                        "&8Volver al historial de muertes."
+                )
+        );
+
+        holder.setInventory(inventory);
+        viewer.openInventory(inventory);
     }
 
-    // =====================================================
+    // =========================================================
+    // CONFIRMACIÓN DE RESTAURACIÓN COMPLETA
+    // =========================================================
+
+    private void openRestoreConfirmation(
+            Player viewer,
+            UUID targetUuid,
+            long backupId
+    ) {
+
+        MenuHolder holder = new MenuHolder(
+                MenuType.CONFIRM_RESTORE,
+                targetUuid,
+                0,
+                backupId
+        );
+
+        Inventory inventory = createInventory(
+                holder,
+                "&#FF6B6B● &8Confirmar restauración"
+        );
+
+        fillBackground(inventory);
+
+        inventory.setItem(
+                11,
+                createItem(
+                        Material.LIME_CONCRETE,
+                        "&#96FF5D✔ Confirmar",
+                        "&7Reemplazar el inventario actual",
+                        "&7con el contenido del backup.",
+                        "",
+                        "&#96FF5D▶ &fClick para confirmar"
+                )
+        );
+
+        inventory.setItem(
+                15,
+                createItem(
+                        Material.RED_CONCRETE,
+                        "&c✘ Cancelar",
+                        "&7No realizar la restauración."
+                )
+        );
+
+        holder.setInventory(inventory);
+        viewer.openInventory(inventory);
+    }
+
+    // =========================================================
     // EVENTOS
-    // =====================================================
+    // =========================================================
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
-        if (!isRollbackMenu(event.getView().getTopInventory())) return;
-
-        event.setCancelled(true);
 
         if (!(event.getWhoClicked() instanceof Player viewer)) return;
 
-        if (event.getClickedInventory() == null
-                || event.getClickedInventory() != event.getView().getTopInventory()) {
+        Inventory top = event.getView().getTopInventory();
+
+        if (!(top.getHolder(false) instanceof MenuHolder holder)) {
             return;
         }
 
-        MenuHolder holder = (MenuHolder)
-                event.getView().getTopInventory().getHolder(false);
+        if (event.getClickedInventory() == null) return;
+
+        event.setCancelled(true);
+
+        if (event.getClickedInventory() != top) return;
 
         int slot = event.getRawSlot();
 
-        if (slot < 0 || slot >= event.getView().getTopInventory().getSize()) return;
-
         switch (holder.type) {
+
             case PLAYERS -> handlePlayers(viewer, holder, slot);
+
             case PROFILE -> handleProfile(viewer, holder, slot);
+
             case BACKUPS -> handleBackups(viewer, holder, slot);
+
+            case BACKUP_PREVIEW ->
+                    handleBackupPreview(viewer, holder, slot);
+
             case DEATHS -> handleDeaths(viewer, holder, slot);
-            case DEATH_ACTIONS -> handleDeathActions(viewer, holder, slot);
-            case CONFIRM -> handleConfirm(viewer, holder, slot);
-            case PREVIEW -> handlePreview(viewer, holder, slot);
+
+            case DEATH_ACTIONS ->
+                    handleDeathActions(viewer, holder, slot);
+
+            case CONFIRM_RESTORE ->
+                    handleConfirm(viewer, holder, slot);
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler
     public void onInventoryDrag(InventoryDragEvent event) {
-        if (isRollbackMenu(event.getView().getTopInventory())) {
+
+        if (event.getView().getTopInventory()
+                .getHolder(false) instanceof MenuHolder) {
             event.setCancelled(true);
         }
     }
 
-    // =====================================================
-    // NAVEGACIÓN
-    // =====================================================
+    // =========================================================
+    // HANDLERS
+    // =========================================================
 
-    private void handlePlayers(Player viewer, MenuHolder holder, int slot) {
+    private void handlePlayers(
+            Player viewer,
+            MenuHolder holder,
+            int slot
+    ) {
+
         if (slot == 45) {
             viewer.closeInventory();
             return;
@@ -722,222 +673,394 @@ public final class RollbackMenu implements Listener {
             return;
         }
 
-        int index = slotIndex(slot);
+        ItemStack clicked = viewer.getOpenInventory()
+                .getTopInventory()
+                .getItem(slot);
+
+        if (clicked == null || clicked.getType() != Material.PLAYER_HEAD) {
+            return;
+        }
+
+        int index = getContentIndex(slot);
+
         if (index < 0) return;
 
-        try {
-            List<RollbackManager.PlayerInfo> players = rollback.getRegisteredPlayers();
-            int position = holder.page * 28 + index;
+        List<OfflinePlayer> players = new ArrayList<>();
 
-            if (position >= players.size()) return;
-            openProfile(viewer, players.get(position).uuid());
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo abrir el perfil.");
+        for (OfflinePlayer offline : Bukkit.getOfflinePlayers()) {
+            if (offline.getName() != null) {
+                players.add(offline);
+            }
         }
+
+        players.sort((a, b) ->
+                a.getName().compareToIgnoreCase(b.getName())
+        );
+
+        int playerIndex = holder.page * PAGE_SIZE + index;
+
+        if (playerIndex >= players.size()) return;
+
+        openProfile(viewer, players.get(playerIndex));
     }
 
-    private void handleProfile(Player viewer, MenuHolder holder, int slot) {
+    private void handleProfile(
+            Player viewer,
+            MenuHolder holder,
+            int slot
+    ) {
+
+        OfflinePlayer target = Bukkit.getOfflinePlayer(holder.targetUuid);
+
         if (slot == 20) {
-            openBackups(viewer, holder.target, 0);
-        } else if (slot == 24) {
-            openDeaths(viewer, holder.target, 0);
-        } else if (slot == 49) {
-            openPlayers(viewer, 0);
+            openBackups(viewer, target);
+        }
+
+        if (slot == 24) {
+            openDeaths(viewer, target);
+        }
+
+        if (slot == 49) {
+            openPlayers(viewer);
         }
     }
 
-    private void handleBackups(Player viewer, MenuHolder holder, int slot) {
+    private void handleBackups(
+            Player viewer,
+            MenuHolder holder,
+            int slot
+    ) {
+
         if (slot == 45) {
-            openProfile(viewer, holder.target);
+            openProfile(viewer, Bukkit.getOfflinePlayer(holder.targetUuid));
             return;
         }
 
         if (slot == 48) {
-            openBackups(viewer, holder.target, Math.max(0, holder.page - 1));
+            openBackups(
+                    viewer,
+                    Bukkit.getOfflinePlayer(holder.targetUuid),
+                    Math.max(0, holder.page - 1)
+            );
             return;
         }
 
         if (slot == 50) {
-            openBackups(viewer, holder.target, holder.page + 1);
+            openBackups(
+                    viewer,
+                    Bukkit.getOfflinePlayer(holder.targetUuid),
+                    holder.page + 1
+            );
             return;
         }
 
-        int index = slotIndex(slot);
+        int index = getContentIndex(slot);
+
         if (index < 0) return;
 
-        try {
-            List<RollbackManager.BackupInfo> backups =
-                    rollback.getBackups(holder.target);
+        List<RollbackManager.BackupInfo> backups =
+                rollback.getBackups(holder.targetUuid);
 
-            int position = holder.page * 28 + index;
+        int backupIndex = holder.page * PAGE_SIZE + index;
 
-            if (position >= backups.size()) return;
-            openBackupPreview(viewer, holder.target, backups.get(position).id());
+        if (backupIndex >= backups.size()) return;
 
-        } catch (Exception exception) {
-            error(viewer, "No se pudo abrir el backup.");
+        RollbackManager.BackupInfo backup = backups.get(backupIndex);
+
+        openBackupPreview(
+                viewer,
+                holder.targetUuid,
+                backup.id()
+        );
+    }
+
+    private void handleBackupPreview(
+            Player viewer,
+            MenuHolder holder,
+            int slot
+    ) {
+
+        if (slot == 53) {
+            openBackups(
+                    viewer,
+                    Bukkit.getOfflinePlayer(holder.targetUuid)
+            );
+            return;
+        }
+
+        if (slot == 50) {
+
+            Player target = Bukkit.getPlayer(holder.targetUuid);
+
+            if (target == null) {
+                viewer.sendMessage("§cEl jugador debe estar conectado.");
+                return;
+            }
+
+            boolean success = rollback.returnObjects(
+                    target,
+                    holder.objectId
+            );
+
+            if (success) {
+                viewer.sendMessage("§aDevolución realizada.");
+                target.sendMessage("§aHas recibido los objetos de un backup.");
+            }
+
+            viewer.closeInventory();
         }
     }
 
-    private void handleDeaths(Player viewer, MenuHolder holder, int slot) {
+    private void handleDeaths(
+            Player viewer,
+            MenuHolder holder,
+            int slot
+    ) {
+
         if (slot == 45) {
-            openProfile(viewer, holder.target);
+            openProfile(viewer, Bukkit.getOfflinePlayer(holder.targetUuid));
             return;
         }
 
         if (slot == 48) {
-            openDeaths(viewer, holder.target, Math.max(0, holder.page - 1));
+            openDeaths(
+                    viewer,
+                    Bukkit.getOfflinePlayer(holder.targetUuid),
+                    Math.max(0, holder.page - 1)
+            );
             return;
         }
 
         if (slot == 50) {
-            openDeaths(viewer, holder.target, holder.page + 1);
+            openDeaths(
+                    viewer,
+                    Bukkit.getOfflinePlayer(holder.targetUuid),
+                    holder.page + 1
+            );
             return;
         }
 
-        int index = slotIndex(slot);
+        int index = getContentIndex(slot);
+
         if (index < 0) return;
 
-        try {
-            List<RollbackManager.DeathInfo> deaths =
-                    rollback.getDeaths(holder.target);
+        List<RollbackManager.DeathInfo> deaths =
+                rollback.getDeaths(holder.targetUuid);
 
-            int position = holder.page * 28 + index;
+        int deathIndex = holder.page * PAGE_SIZE + index;
 
-            if (position >= deaths.size()) return;
+        if (deathIndex >= deaths.size()) return;
 
-            openDeathActions(viewer, holder.target, deaths.get(position).id());
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo abrir la muerte.");
-        }
+        openDeathActions(
+                viewer,
+                holder.targetUuid,
+                deaths.get(deathIndex)
+        );
     }
 
-    private void handleDeathActions(Player viewer, MenuHolder holder, int slot) {
+    private void handleDeathActions(
+            Player viewer,
+            MenuHolder holder,
+            int slot
+    ) {
+
+        RollbackManager.DeathInfo death = holder.death;
+
+        if (death == null) return;
+
+        if (slot == 11) {
+
+            if (!rollback.teleportToDeath(viewer, death)) {
+                viewer.sendMessage("§cNo se pudo encontrar el mundo de esa muerte.");
+            } else {
+                viewer.sendMessage("§aTe has teletransportado al lugar de la muerte.");
+            }
+
+            viewer.closeInventory();
+            return;
+        }
+
+        if (slot == 15) {
+
+            Player target = Bukkit.getPlayer(holder.targetUuid);
+
+            if (target == null) {
+                viewer.sendMessage("§cEl jugador debe estar conectado.");
+                return;
+            }
+
+            boolean success = rollback.returnObjects(
+                    target,
+                    death.backupId()
+            );
+
+            if (success) {
+                viewer.sendMessage("§aObjetos devueltos correctamente.");
+                target.sendMessage("§aHas recibido los objetos de tu muerte.");
+            }
+
+            viewer.closeInventory();
+            return;
+        }
+
         if (slot == 22) {
-            openDeaths(viewer, holder.target, 0);
-            return;
-        }
-
-        try {
-            RollbackManager.DeathInfo death =
-                    findDeath(holder.target, holder.objectId);
-
-            if (death == null) {
-                error(viewer, "No se encontró esa muerte.");
-                return;
-            }
-
-            if (slot == 11) {
-                if (!viewer.hasPermission("extraflagskuveru.rollback.teleport")) {
-                    error(viewer, "No tenés permiso para teletransportarte.");
-                    return;
-                }
-
-                if (!plugin.getConfig().getBoolean(
-                        "rollback.teleport.enabled", true)) {
-                    error(viewer, "El teletransporte de Rollback está desactivado.");
-                    return;
-                }
-
-                if (rollback.teleportToDeath(viewer, death)) {
-                    viewer.sendMessage(title(
-                            GREEN + "Te teletransportaste al lugar exacto de la muerte."
-                    ));
-                    viewer.closeInventory();
-                } else {
-                    World world = death.world() == null
-                            ? null
-                            : Bukkit.getWorld(death.world());
-
-                    if (world == null) {
-                        error(viewer, "El mundo donde ocurrió esa muerte no está cargado.");
-                    } else {
-                        error(viewer, "No se pudo completar el teletransporte.");
-                    }
-                }
-                return;
-            }
-
-            if (slot == 15) {
-                if (death.backupId() <= 0) {
-                    error(viewer, "Esta muerte no tiene un backup asociado.");
-                    return;
-                }
-
-                openRestoreConfirmation(
-                        viewer, holder.target, death.backupId()
-                );
-            }
-
-        } catch (Exception exception) {
-            error(viewer, "No se pudo realizar la acción.");
-            plugin.getLogger().severe(
-                    "Rollback death action: " + exception.getMessage()
+            openDeaths(
+                    viewer,
+                    Bukkit.getOfflinePlayer(holder.targetUuid)
             );
         }
     }
 
-    private void handleConfirm(Player viewer, MenuHolder holder, int slot) {
+    private void handleConfirm(
+            Player viewer,
+            MenuHolder holder,
+            int slot
+    ) {
+
         if (slot == 15) {
-            openDeaths(viewer, holder.target, 0);
+            openBackups(
+                    viewer,
+                    Bukkit.getOfflinePlayer(holder.targetUuid)
+            );
             return;
         }
 
         if (slot != 11) return;
 
-        Player target = Bukkit.getPlayer(holder.target);
+        Player target = Bukkit.getPlayer(holder.targetUuid);
 
         if (target == null) {
-            error(viewer, "El jugador debe estar conectado para recibir los objetos.");
+            viewer.sendMessage("§cEl jugador debe estar conectado.");
             return;
         }
 
-        if (!viewer.hasPermission("extraflagskuveru.rollback")) {
-            error(viewer, "No tenés permiso para restaurar backups.");
-            return;
+        boolean success = rollback.restore(
+                viewer,
+                target,
+                holder.objectId
+        );
+
+        if (success) {
+            viewer.sendMessage("§aRestauración completada.");
         }
 
-        try {
-            boolean restored = rollback.restore(
-                    viewer, target, holder.objectId
-            );
+        viewer.closeInventory();
+    }
 
-            if (!restored) {
-                error(viewer, "No se pudo restaurar el backup.");
-                return;
-            }
+    // =========================================================
+    // INVENTARIOS Y DECORACIÓN
+    // =========================================================
 
-            viewer.sendMessage(title(
-                    GREEN + "Backup restaurado correctamente."
-            ));
+    private Inventory createInventory(
+            MenuHolder holder,
+            String title
+    ) {
+        return Bukkit.createInventory(
+                holder,
+                SIZE,
+                color(title)
+        );
+    }
 
-            target.sendMessage(title(
-                    LIGHT + "Un administrador restauró un backup de tu inventario."
-            ));
+    private void fillBackground(Inventory inventory) {
 
-            viewer.closeInventory();
+        ItemStack background = createItem(
+                Material.BLACK_STAINED_GLASS_PANE,
+                "&8 ",
+                ""
+        );
 
-        } catch (Exception exception) {
-            error(viewer, "Error al restaurar el backup.");
-            plugin.getLogger().severe(
-                    "Rollback restore: " + exception.getMessage()
-            );
+        for (int i = 0; i < inventory.getSize(); i++) {
+            inventory.setItem(i, background);
+        }
+
+        ItemStack separator = createItem(
+                Material.PURPLE_STAINED_GLASS_PANE,
+                "&#9DFF67 ",
+                ""
+        );
+
+        for (int slot = 0; slot < 9; slot++) {
+            inventory.setItem(slot, separator);
         }
     }
 
-    private void handlePreview(Player viewer, MenuHolder holder, int slot) {
-        if (slot == 53) {
-            openBackups(viewer, holder.target, 0);
-        }
+    private void addNavigation(
+            Inventory inventory,
+            int page,
+            int total
+    ) {
+
+        inventory.setItem(
+                48,
+                createItem(
+                        Material.ARROW,
+                        "&#39DAFF◀ Anterior",
+                        "&7Página anterior."
+                )
+        );
+
+        inventory.setItem(
+                49,
+                createItem(
+                        Material.PAPER,
+                        "&#D39BFF● Página " + (page + 1),
+                        "&7Registros: &f" + total
+                )
+        );
+
+        inventory.setItem(
+                50,
+                createItem(
+                        Material.ARROW,
+                        "&#39DAFFSiguiente ▶",
+                        "&7Página siguiente."
+                )
+        );
     }
 
-    // =====================================================
+    private ItemStack createItem(
+            Material material,
+            String name,
+            String... lore
+    ) {
+
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+
+        if (meta == null) return item;
+
+        meta.displayName(color(name));
+
+        List<Component> lines = new ArrayList<>();
+
+        for (String line : lore) {
+            lines.add(color(line));
+        }
+
+        meta.lore(lines);
+
+        item.setItemMeta(meta);
+
+        return item;
+    }
+
+    private Component color(String text) {
+        return LEGACY.deserialize(text);
+    }
+
+    // =========================================================
     // UTILIDADES
-    // =====================================================
+    // =========================================================
+
+    private String formatDate(long timestamp) {
+
+        return new SimpleDateFormat("dd/MM/yyyy HH:mm:ss")
+                .format(new Date(timestamp));
+    }
 
     private int[] contentSlots() {
+
         return new int[]{
                 10, 11, 12, 13, 14, 15, 16,
                 19, 20, 21, 22, 23, 24, 25,
@@ -946,7 +1069,8 @@ public final class RollbackMenu implements Listener {
         };
     }
 
-    private int slotIndex(int slot) {
+    private int getContentIndex(int slot) {
+
         int[] slots = contentSlots();
 
         for (int i = 0; i < slots.length; i++) {
@@ -956,59 +1080,50 @@ public final class RollbackMenu implements Listener {
         return -1;
     }
 
-    private RollbackManager.DeathInfo findDeath(UUID target, long deathId)
-            throws Exception {
-        for (RollbackManager.DeathInfo death : rollback.getDeaths(target)) {
-            if (death.id() == deathId) return death;
+    // =========================================================
+    // HOLDER
+    // =========================================================
+
+    private enum MenuType {
+        PLAYERS,
+        PROFILE,
+        BACKUPS,
+        BACKUP_PREVIEW,
+        DEATHS,
+        DEATH_ACTIONS,
+        CONFIRM_RESTORE
+    }
+
+    private static final class MenuHolder implements InventoryHolder {
+
+        private final MenuType type;
+        private final UUID targetUuid;
+        private final int page;
+        private final long objectId;
+
+        private RollbackManager.DeathInfo death;
+
+        private Inventory inventory;
+
+        private MenuHolder(
+                MenuType type,
+                UUID targetUuid,
+                int page,
+                long objectId
+        ) {
+            this.type = type;
+            this.targetUuid = targetUuid;
+            this.page = page;
+            this.objectId = objectId;
         }
 
-        return null;
-    }
+        private void setInventory(Inventory inventory) {
+            this.inventory = inventory;
+        }
 
-    private String cause(String cause) {
-        if (cause == null) return "Muerte mágica";
-
-        return switch (cause.toUpperCase(Locale.ROOT)) {
-            case "PLAYER" -> "Asesinado por un jugador";
-            case "ENTITY_ATTACK" -> "Ataque de una criatura";
-            case "ENTITY_SWEEP_ATTACK" -> "Ataque de barrido";
-            case "PROJECTILE" -> "Proyectil";
-            case "FALL" -> "Caída";
-            case "VOID" -> "Vacío";
-            case "LAVA" -> "Lava";
-            case "FIRE" -> "Fuego";
-            case "DROWNING" -> "Ahogamiento";
-            case "SUFFOCATION" -> "Asfixia";
-            case "CONTACT" -> "Contacto";
-            case "HOT_FLOOR" -> "Bloque caliente";
-            case "EXPLOSION" -> "Explosión";
-            case "LIGHTNING" -> "Rayo";
-            case "POISON" -> "Veneno";
-            case "WITHER" -> "Wither";
-            case "STARVATION" -> "Hambre";
-            case "FREEZE" -> "Congelamiento";
-            case "DRAGON_BREATH" -> "Aliento de dragón";
-            case "SONIC_BOOM" -> "Rayo sónico";
-            case "THORNS" -> "Espinas";
-            case "CRAMMING" -> "Aplastamiento";
-            case "WORLD_BORDER" -> "Borde del mundo";
-            default -> "Muerte mágica";
-        };
-    }
-
-    private String coords(double x, double y, double z) {
-        return String.format(
-                Locale.US, "%.1f, %.1f, %.1f", x, y, z
-        );
-    }
-
-    private String date(long timestamp) {
-        return new SimpleDateFormat(
-                "dd/MM/yyyy HH:mm:ss"
-        ).format(new Date(timestamp));
-    }
-
-    private void error(Player player, String message) {
-        player.sendMessage(title(RED + message));
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
     }
 }
