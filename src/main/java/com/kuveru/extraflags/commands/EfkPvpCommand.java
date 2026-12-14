@@ -12,7 +12,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.util.Locale;
-import java.util.UUID;
 
 public final class EfkPvpCommand implements CommandExecutor {
 
@@ -61,13 +60,30 @@ public final class EfkPvpCommand implements CommandExecutor {
 
             String targetName = a[1];
 
-            RollbackManager.PlayerInfo target = plugin.rollback()
-                    .getRegisteredPlayers()
-                    .stream()
-                    .filter(info -> info.name() != null
-                            && info.name().equalsIgnoreCase(targetName))
-                    .findFirst()
-                    .orElse(null);
+            RollbackManager.PlayerInfo target;
+
+            try {
+
+                target = plugin.rollback()
+                        .getRegisteredPlayers()
+                        .stream()
+                        .filter(info -> info.name() != null
+                                && info.name().equalsIgnoreCase(targetName))
+                        .findFirst()
+                        .orElse(null);
+
+            } catch (Exception ex) {
+
+                plugin.getLogger().severe(
+                        "Error buscando jugadores para Rollback: "
+                                + ex.getMessage()
+                );
+
+                Text.sendRaw(p,
+                        "<red>No se pudo consultar el historial de Rollback.");
+
+                return true;
+            }
 
             if (target == null) {
                 Text.sendRaw(p,
@@ -81,7 +97,7 @@ public final class EfkPvpCommand implements CommandExecutor {
         }
 
         // ==========================================
-        // PERMISO DE RECOMPENSAS PvP
+        // PERMISOS DE RECOMPENSAS
         // ==========================================
 
         if (!s.hasPermission("extraflagskuveru.pvp")) {
