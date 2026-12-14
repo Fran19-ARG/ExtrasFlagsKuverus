@@ -3,21 +3,19 @@ package com.kuveru.extraflags.managers;
 
 import com.kuveru.extraflags.ExtraFlagsKuveru;
 import com.kuveru.extraflags.database.DatabaseManager;
-import org.bukkit.Bukkit;
+
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+
 import org.bukkit.util.io.BukkitObjectInputStream;
 import org.bukkit.util.io.BukkitObjectOutputStream;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.sql.*;
+import java.util.*;
 
 public final class RollbackManager {
 
@@ -25,13 +23,17 @@ public final class RollbackManager {
     private final DatabaseManager database;
 
     public RollbackManager(ExtraFlagsKuveru plugin, DatabaseManager database)
-            throws Exception {
+            throws SQLException {
         this.plugin = plugin;
         this.database = database;
         createTables();
     }
 
-    private void createTables() throws Exception {
+    // =====================================================
+    // BASE DE DATOS Y MIGRACIONES
+    // =====================================================
+
+    private void createTables() throws SQLException {
         try (Connection connection = database.connection();
              Statement statement = connection.createStatement()) {
 
@@ -41,20 +43,20 @@ public final class RollbackManager {
                     player_uuid TEXT NOT NULL,
                     player_name TEXT NOT NULL,
                     reason TEXT NOT NULL,
-                    world TEXT NOT NULL,
+                    world TEXT,
+                    x DOUBLE,
+                    y DOUBLE,
+                    z DOUBLE,
+                    yaw FLOAT,
+                    pitch FLOAT,
                     created_at INTEGER NOT NULL,
-                    inventory BLOB NOT NULL,
-                    armor BLOB NOT NULL,
+                    inventory BLOB,
+                    armor BLOB,
                     offhand BLOB,
-                    level INTEGER NOT NULL,
-                    exp REAL NOT NULL,
-                    total_exp INTEGER NOT NULL
+                    level INTEGER DEFAULT 0,
+                    exp FLOAT DEFAULT 0,
+                    total_exp INTEGER DEFAULT 0
                 )
-            """);
-
-            statement.executeUpdate("""
-                CREATE INDEX IF NOT EXISTS idx_rollback_player
-                ON rollback_backups(player_uuid, created_at DESC)
             """);
 
             statement.executeUpdate("""
@@ -62,8 +64,13 @@ public final class RollbackManager {
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     player_uuid TEXT NOT NULL,
                     player_name TEXT NOT NULL,
-                    world TEXT NOT NULL,
-                    cause TEXT NOT NULL,
+                    world TEXT,
+                    x DOUBLE,
+                    y DOUBLE,
+                    z DOUBLE,
+                    yaw FLOAT,
+                    pitch FLOAT,
+                    cause TEXT,
                     attacker_uuid TEXT,
                     attacker_name TEXT,
                     backup_id INTEGER,
@@ -82,21 +89,73 @@ public final class RollbackManager {
                     created_at INTEGER NOT NULL
                 )
             """);
+
+            statement.executeUpdate("""
+                CREATE INDEX IF NOT EXISTS idx_rollback_player
+                ON rollback_backups(player_uuid)
+            """);
+
+            statement.executeUpdate("""
+                CREATE INDEX IF NOT EXISTS idx_rollback_deaths
+                ON rollback_deaths(player_uuid)
+            """);
+        }
+
+        // Añade columnas a instalaciones anteriores sin borrar registros.
+        addColumn("rollback_backups", "x", "DOUBLE");
+        addColumn("rollback_backups", "y", "DOUBLE");
+        addColumn("rollback_backups", "z", "DOUBLE");
+        addColumn("rollback_backups", "yaw", "FLOAT");
+        addColumn("rollback_backups", "pitch", "FLOAT");
+
+        addColumn("rollback_deaths", "x", "DOUBLE");
+        addColumn("rollback_deaths", "y", "DOUBLE");
+        addColumn("rollback_deaths", "z", "DOUBLE");
+        addColumn("rollback_deaths", "yaw", "FLOAT");
+        addColumn("rollback_deaths", "pitch", "FLOAT");
+    }
+
+    private void addColumn(String table, String column, String type)
+            throws SQLException {
+
+        try (Connection connection = database.connection();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(
+                     "PRAGMA table_info(" + table + ")")) {
+
+            while (result.next()) {
+                if (column.equalsIgnoreCase(result.getString("name"))) {
+                    return;
+                }
+            }
+        }
+
+        try (Connection connection = database.connection();
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate(
+                    "ALTER TABLE " + table + " ADD COLUMN " + column + " " + type
+            );
         }
     }
 
+    // =====================================================
+    // GUARDAR BACKUP
+    // =====================================================
+
     public long saveBackup(Player player, String reason) throws Exception {
-        ItemStack[] inventory = cloneItems(player.getInventory().getStorageContents());
-        ItemStack[] armor = cloneItems(player.getInventory().getArmorContents());
-        ItemStack[] offhand = new ItemStack[]{
-            cloneItem(player.getInventory().getItemInOffHand())
-        };
+        if (!plugin.getConfig().getBoolean("rollback.enabled", true)) {
+            return -1;
+        }
+
+        Location location = player.getLocation();
 
         String sql = """
-            INSERT INTO rollback_backups
-            (player_uuid, player_name, reason, world, created_at,
-             inventory, armor, offhand, level, exp, total_exp)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO rollback_backups (
+                player_uuid, player_name, reason,
+                world, x, y, z, yaw, pitch,
+                created_at, inventory, armor, offhand,
+                level, exp, total_exp
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
         try (Connection connection = database.connection();
@@ -106,32 +165,57 @@ public final class RollbackManager {
             statement.setString(1, player.getUniqueId().toString());
             statement.setString(2, player.getName());
             statement.setString(3, reason);
-            statement.setString(4, player.getWorld().getName());
-            statement.setLong(5, System.currentTimeMillis());
-            statement.setBytes(6, serialize(inventory));
-            statement.setBytes(7, serialize(armor));
-            statement.setBytes(8, serialize(offhand));
-            statement.setInt(9, player.getLevel());
-            statement.setFloat(10, player.getExp());
-            statement.setInt(11, player.getTotalExperience());
+            statement.setString(4, location.getWorld().getName());
+            statement.setDouble(5, location.getX());
+            statement.setDouble(6, location.getY());
+            statement.setDouble(7, location.getZ());
+            statement.setFloat(8, location.getYaw());
+            statement.setFloat(9, location.getPitch());
+            statement.setLong(10, System.currentTimeMillis());
+
+            statement.setBytes(11, serialize(
+                    player.getInventory().getStorageContents()));
+            statement.setBytes(12, serialize(
+                    player.getInventory().getArmorContents()));
+            statement.setBytes(13, serialize(
+                    new ItemStack[]{player.getInventory().getItemInOffHand()}));
+
+            statement.setInt(14, player.getLevel());
+            statement.setFloat(15, player.getExp());
+            statement.setInt(16, player.getTotalExperience());
 
             statement.executeUpdate();
 
             try (ResultSet keys = statement.getGeneratedKeys()) {
-                if (keys.next()) return keys.getLong(1);
+                if (keys.next()) {
+                    return keys.getLong(1);
+                }
             }
         }
 
-        return -1;
+        throw new SQLException("No se pudo obtener el ID del backup.");
     }
 
-    public void saveDeath(Player player, String cause, Player attacker,
-                          long backupId) throws Exception {
+    // =====================================================
+    // REGISTRAR MUERTE
+    // =====================================================
+
+    public void saveDeath(
+            Player player,
+            String cause,
+            Player attacker,
+            long backupId
+    ) throws SQLException {
+
+        Location location = player.getLocation();
+
         String sql = """
-            INSERT INTO rollback_deaths
-            (player_uuid, player_name, world, cause,
-             attacker_uuid, attacker_name, backup_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO rollback_deaths (
+                player_uuid, player_name,
+                world, x, y, z, yaw, pitch,
+                cause, attacker_uuid, attacker_name,
+                backup_id, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """;
 
         try (Connection connection = database.connection();
@@ -139,211 +223,366 @@ public final class RollbackManager {
 
             statement.setString(1, player.getUniqueId().toString());
             statement.setString(2, player.getName());
-            statement.setString(3, player.getWorld().getName());
-            statement.setString(4, cause);
+            statement.setString(3, location.getWorld().getName());
+            statement.setDouble(4, location.getX());
+            statement.setDouble(5, location.getY());
+            statement.setDouble(6, location.getZ());
+            statement.setFloat(7, location.getYaw());
+            statement.setFloat(8, location.getPitch());
+            statement.setString(9, normalizeCause(cause));
 
-            statement.setString(5,
-                    attacker == null ? null : attacker.getUniqueId().toString());
-            statement.setString(6,
-                    attacker == null ? null : attacker.getName());
+            if (attacker != null) {
+                statement.setString(10, attacker.getUniqueId().toString());
+                statement.setString(11, attacker.getName());
+            } else {
+                statement.setNull(10, Types.VARCHAR);
+                statement.setNull(11, Types.VARCHAR);
+            }
 
-            if (backupId > 0) statement.setLong(7, backupId);
-            else statement.setNull(7, java.sql.Types.INTEGER);
+            if (backupId > 0) {
+                statement.setLong(12, backupId);
+            } else {
+                statement.setNull(12, Types.INTEGER);
+            }
 
-            statement.setLong(8, System.currentTimeMillis());
+            statement.setLong(13, System.currentTimeMillis());
             statement.executeUpdate();
         }
     }
 
-    public List<BackupInfo> getBackups(UUID playerId) throws Exception {
-        List<BackupInfo> result = new ArrayList<>();
+    private String normalizeCause(String cause) {
+        if (cause == null || cause.isBlank()) {
+            return "MAGIC";
+        }
+
+        return cause;
+    }
+
+    // =====================================================
+    // HISTORIAL DE BACKUPS
+    // =====================================================
+
+    public List<BackupInfo> getBackups(UUID uuid) throws SQLException {
+        List<BackupInfo> backups = new ArrayList<>();
+
+        String sql = """
+            SELECT id, player_name, reason, world, created_at
+            FROM rollback_backups
+            WHERE player_uuid = ?
+            ORDER BY created_at DESC
+        """;
 
         try (Connection connection = database.connection();
-             PreparedStatement statement = connection.prepareStatement("""
-                SELECT id, player_name, reason, world, created_at
-                FROM rollback_backups
-                WHERE player_uuid = ?
-                ORDER BY created_at DESC
-             """)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
 
-            statement.setString(1, playerId.toString());
+            statement.setString(1, uuid.toString());
 
-            try (ResultSet rs = statement.executeQuery()) {
-                while (rs.next()) {
-                    result.add(new BackupInfo(
-                        rs.getLong("id"),
-                        rs.getString("player_name"),
-                        rs.getString("reason"),
-                        rs.getString("world"),
-                        rs.getLong("created_at")
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    backups.add(new BackupInfo(
+                            result.getLong("id"),
+                            result.getString("player_name"),
+                            result.getString("reason"),
+                            result.getString("world"),
+                            result.getLong("created_at")
                     ));
                 }
             }
         }
 
-        return result;
+        return backups;
     }
 
-    public List<DeathInfo> getDeaths(UUID playerId) throws Exception {
-        List<DeathInfo> result = new ArrayList<>();
+    // =====================================================
+    // HISTORIAL DE MUERTES
+    // =====================================================
+
+    public List<DeathInfo> getDeaths(UUID uuid) throws SQLException {
+        List<DeathInfo> deaths = new ArrayList<>();
+
+        String sql = """
+            SELECT *
+            FROM rollback_deaths
+            WHERE player_uuid = ?
+            ORDER BY created_at DESC
+        """;
 
         try (Connection connection = database.connection();
-             PreparedStatement statement = connection.prepareStatement("""
-                SELECT id, player_name, world, cause,
-                       attacker_name, backup_id, created_at
-                FROM rollback_deaths
-                WHERE player_uuid = ?
-                ORDER BY created_at DESC
-             """)) {
+             PreparedStatement statement = connection.prepareStatement(sql)) {
 
-            statement.setString(1, playerId.toString());
+            statement.setString(1, uuid.toString());
 
-            try (ResultSet rs = statement.executeQuery()) {
-                while (rs.next()) {
-                    result.add(new DeathInfo(
-                        rs.getLong("id"),
-                        rs.getString("player_name"),
-                        rs.getString("world"),
-                        rs.getString("cause"),
-                        rs.getString("attacker_name"),
-                        rs.getLong("backup_id"),
-                        rs.getLong("created_at")
+            try (ResultSet result = statement.executeQuery()) {
+                while (result.next()) {
+                    deaths.add(new DeathInfo(
+                            result.getLong("id"),
+                            result.getString("player_name"),
+                            result.getString("world"),
+                            result.getString("cause"),
+                            result.getString("attacker_name"),
+                            result.getLong("backup_id"),
+                            result.getLong("created_at"),
+                            result.getDouble("x"),
+                            result.getDouble("y"),
+                            result.getDouble("z"),
+                            result.getFloat("yaw"),
+                            result.getFloat("pitch")
                     ));
                 }
             }
         }
 
-        return result;
+        return deaths;
     }
 
-    public boolean restore(Player admin, Player target, long backupId)
-            throws Exception {
-
+    public int getDeathCount(UUID uuid) throws SQLException {
         try (Connection connection = database.connection();
-             PreparedStatement statement = connection.prepareStatement("""
-                SELECT * FROM rollback_backups
-                WHERE id = ? AND player_uuid = ?
-             """)) {
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT COUNT(*) FROM rollback_deaths WHERE player_uuid = ?")) {
 
-            statement.setLong(1, backupId);
-            statement.setString(2, target.getUniqueId().toString());
+            statement.setString(1, uuid.toString());
 
-            try (ResultSet rs = statement.executeQuery()) {
-                if (!rs.next()) return false;
-
-                ItemStack[] inventory = deserialize(rs.getBytes("inventory"));
-                ItemStack[] armor = deserialize(rs.getBytes("armor"));
-                ItemStack[] offhand = deserialize(rs.getBytes("offhand"));
-
-                target.getInventory().setStorageContents(inventory);
-                target.getInventory().setArmorContents(armor);
-
-                target.getInventory().setItemInOffHand(
-                    offhand.length > 0 && offhand[0] != null
-                        ? offhand[0] : null
-                );
-
-                target.setLevel(rs.getInt("level"));
-                target.setExp(rs.getFloat("exp"));
-                target.setTotalExperience(rs.getInt("total_exp"));
-
-                try (PreparedStatement log = connection.prepareStatement("""
-                    INSERT INTO rollback_restore_log
-                    (player_uuid, player_name, admin_uuid,
-                     admin_name, backup_id, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                """)) {
-                    log.setString(1, target.getUniqueId().toString());
-                    log.setString(2, target.getName());
-                    log.setString(3, admin.getUniqueId().toString());
-                    log.setString(4, admin.getName());
-                    log.setLong(5, backupId);
-                    log.setLong(6, System.currentTimeMillis());
-                    log.executeUpdate();
-                }
-
-                target.updateInventory();
-                admin.sendMessage("§dRollback §8» §aBackup restaurado correctamente.");
-                target.sendMessage("§dKuveru §8» §eUn administrador restauró tu inventario.");
-
-                return true;
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getInt(1) : 0;
             }
         }
     }
 
-    public List<PlayerInfo> getRegisteredPlayers() throws Exception {
-        List<PlayerInfo> result = new ArrayList<>();
+    // =====================================================
+    // JUGADORES REGISTRADOS
+    // =====================================================
+
+    public List<PlayerInfo> getRegisteredPlayers() throws SQLException {
+        List<PlayerInfo> players = new ArrayList<>();
+
+        String sql = """
+            SELECT player_uuid, player_name, MAX(created_at) AS last_backup
+            FROM rollback_backups
+            GROUP BY player_uuid
+            ORDER BY last_backup DESC
+        """;
 
         try (Connection connection = database.connection();
-             PreparedStatement statement = connection.prepareStatement("""
-                SELECT player_uuid, MAX(player_name) AS player_name,
-                       MAX(created_at) AS last_backup
-                FROM rollback_backups
-                GROUP BY player_uuid
-                ORDER BY player_name COLLATE NOCASE
-             """);
-             ResultSet rs = statement.executeQuery()) {
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
 
-            while (rs.next()) {
-                result.add(new PlayerInfo(
-                    UUID.fromString(rs.getString("player_uuid")),
-                    rs.getString("player_name"),
-                    rs.getLong("last_backup")
+            while (result.next()) {
+                players.add(new PlayerInfo(
+                        UUID.fromString(result.getString("player_uuid")),
+                        result.getString("player_name"),
+                        result.getLong("last_backup")
                 ));
             }
         }
 
-        return result;
+        return players;
     }
+
+    // =====================================================
+    // CONTENIDO DE UN BACKUP
+    // =====================================================
+
+    public InventorySnapshot getBackupContents(long backupId)
+            throws Exception {
+
+        String sql = """
+            SELECT inventory, armor, offhand, level, exp, total_exp
+            FROM rollback_backups
+            WHERE id = ?
+        """;
+
+        try (Connection connection = database.connection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, backupId);
+
+            try (ResultSet result = statement.executeQuery()) {
+                if (!result.next()) {
+                    return null;
+                }
+
+                return new InventorySnapshot(
+                        deserialize(result.getBytes("inventory")),
+                        deserialize(result.getBytes("armor")),
+                        deserialize(result.getBytes("offhand")),
+                        result.getInt("level"),
+                        result.getFloat("exp"),
+                        result.getInt("total_exp")
+                );
+            }
+        }
+    }
+
+    // =====================================================
+    // RESTAURAR BACKUP
+    // =====================================================
+
+    public boolean restore(
+            Player admin,
+            Player target,
+            long backupId
+    ) throws Exception {
+
+        if (!plugin.getConfig().getBoolean(
+                "rollback.restore.replace-inventory", true)) {
+            return false;
+        }
+
+        InventorySnapshot snapshot = getBackupContents(backupId);
+
+        if (snapshot == null) {
+            return false;
+        }
+
+        target.getInventory().clear();
+        target.getInventory().setStorageContents(snapshot.inventory());
+        target.getInventory().setArmorContents(snapshot.armor());
+
+        ItemStack[] offhand = snapshot.offhand();
+        target.getInventory().setItemInOffHand(
+                offhand != null && offhand.length > 0 ? offhand[0] : null
+        );
+
+        target.setLevel(snapshot.level());
+        target.setExp(snapshot.exp());
+        target.setTotalExperience(snapshot.totalExp());
+
+        target.updateInventory();
+
+        if (plugin.getConfig().getBoolean(
+                "rollback.restore.log-admin", true)) {
+            logRestore(admin, target, backupId);
+        }
+
+        return true;
+    }
+
+    private void logRestore(Player admin, Player target, long backupId)
+            throws SQLException {
+
+        String sql = """
+            INSERT INTO rollback_restore_log (
+                player_uuid, player_name,
+                admin_uuid, admin_name,
+                backup_id, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+        """;
+
+        try (Connection connection = database.connection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, target.getUniqueId().toString());
+            statement.setString(2, target.getName());
+            statement.setString(3, admin.getUniqueId().toString());
+            statement.setString(4, admin.getName());
+            statement.setLong(5, backupId);
+            statement.setLong(6, System.currentTimeMillis());
+
+            statement.executeUpdate();
+        }
+    }
+
+    // =====================================================
+    // TELETRANSPORTE A UNA MUERTE
+    // =====================================================
+
+    public boolean teleportToDeath(Player player, DeathInfo death) {
+        if (death == null || death.world() == null) {
+            return false;
+        }
+
+        World world = plugin.getServer().getWorld(death.world());
+
+        if (world == null) {
+            return false;
+        }
+
+        Location location = new Location(
+                world,
+                death.x(),
+                death.y(),
+                death.z(),
+                death.yaw(),
+                death.pitch()
+        );
+
+        player.teleport(location);
+        return true;
+    }
+
+    // =====================================================
+    // SERIALIZACIÓN DE OBJETOS
+    // =====================================================
 
     private byte[] serialize(ItemStack[] items) throws Exception {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (BukkitObjectOutputStream output =
-                     new BukkitObjectOutputStream(bytes)) {
-            output.writeObject(items);
+        try (BukkitObjectOutputStream data =
+                     new BukkitObjectOutputStream(output)) {
+            data.writeObject(items);
         }
 
-        return bytes.toByteArray();
+        return output.toByteArray();
     }
 
-    private ItemStack[] deserialize(byte[] data) throws Exception {
-        if (data == null) return new ItemStack[0];
+    private ItemStack[] deserialize(byte[] bytes) throws Exception {
+        if (bytes == null || bytes.length == 0) {
+            return new ItemStack[0];
+        }
 
         try (BukkitObjectInputStream input =
-                     new BukkitObjectInputStream(new ByteArrayInputStream(data))) {
+                     new BukkitObjectInputStream(
+                             new ByteArrayInputStream(bytes))) {
+
             Object object = input.readObject();
-            return object instanceof ItemStack[] items
-                    ? items : new ItemStack[0];
-        }
-    }
 
-    private ItemStack[] cloneItems(ItemStack[] items) {
-        ItemStack[] copy = new ItemStack[items.length];
-
-        for (int i = 0; i < items.length; i++) {
-            copy[i] = cloneItem(items[i]);
+            if (object instanceof ItemStack[] items) {
+                return items;
+            }
         }
 
-        return copy;
+        return new ItemStack[0];
     }
 
-    private ItemStack cloneItem(ItemStack item) {
-        return item == null ? null : item.clone();
-    }
+    // =====================================================
+    // MODELOS
+    // =====================================================
 
     public record BackupInfo(
-        long id, String playerName, String reason,
-        String world, long createdAt
+            long id,
+            String playerName,
+            String reason,
+            String world,
+            long createdAt
     ) {}
 
     public record DeathInfo(
-        long id, String playerName, String world,
-        String cause, String attackerName,
-        long backupId, long createdAt
+            long id,
+            String playerName,
+            String world,
+            String cause,
+            String attackerName,
+            long backupId,
+            long createdAt,
+            double x,
+            double y,
+            double z,
+            float yaw,
+            float pitch
     ) {}
 
     public record PlayerInfo(
-        UUID uuid, String name, long lastBackup
+            UUID uuid,
+            String name,
+            long lastBackup
+    ) {}
+
+    public record InventorySnapshot(
+            ItemStack[] inventory,
+            ItemStack[] armor,
+            ItemStack[] offhand,
+            int level,
+            float exp,
+            int totalExp
     ) {}
 }
