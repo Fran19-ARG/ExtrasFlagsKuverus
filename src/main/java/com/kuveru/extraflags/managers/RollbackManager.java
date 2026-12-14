@@ -101,7 +101,6 @@ public final class RollbackManager {
             """);
         }
 
-        // Añade columnas a instalaciones anteriores sin borrar registros.
         addColumn("rollback_backups", "x", "DOUBLE");
         addColumn("rollback_backups", "y", "DOUBLE");
         addColumn("rollback_backups", "z", "DOUBLE");
@@ -132,6 +131,7 @@ public final class RollbackManager {
 
         try (Connection connection = database.connection();
              Statement statement = connection.createStatement()) {
+
             statement.executeUpdate(
                     "ALTER TABLE " + table + " ADD COLUMN " + column + " " + type
             );
@@ -143,6 +143,7 @@ public final class RollbackManager {
     // =====================================================
 
     public long saveBackup(Player player, String reason) throws Exception {
+
         if (!plugin.getConfig().getBoolean("rollback.enabled", true)) {
             return -1;
         }
@@ -175,10 +176,14 @@ public final class RollbackManager {
 
             statement.setBytes(11, serialize(
                     player.getInventory().getStorageContents()));
+
             statement.setBytes(12, serialize(
                     player.getInventory().getArmorContents()));
+
             statement.setBytes(13, serialize(
-                    new ItemStack[]{player.getInventory().getItemInOffHand()}));
+                    new ItemStack[]{
+                            player.getInventory().getItemInOffHand()
+                    }));
 
             statement.setInt(14, player.getLevel());
             statement.setFloat(15, player.getExp());
@@ -263,6 +268,7 @@ public final class RollbackManager {
     // =====================================================
 
     public List<BackupInfo> getBackups(UUID uuid) throws SQLException {
+
         List<BackupInfo> backups = new ArrayList<>();
 
         String sql = """
@@ -298,6 +304,7 @@ public final class RollbackManager {
     // =====================================================
 
     public List<DeathInfo> getDeaths(UUID uuid) throws SQLException {
+
         List<DeathInfo> deaths = new ArrayList<>();
 
         String sql = """
@@ -336,6 +343,7 @@ public final class RollbackManager {
     }
 
     public int getDeathCount(UUID uuid) throws SQLException {
+
         try (Connection connection = database.connection();
              PreparedStatement statement = connection.prepareStatement(
                      "SELECT COUNT(*) FROM rollback_deaths WHERE player_uuid = ?")) {
@@ -353,6 +361,7 @@ public final class RollbackManager {
     // =====================================================
 
     public List<PlayerInfo> getRegisteredPlayers() throws SQLException {
+
         List<PlayerInfo> players = new ArrayList<>();
 
         String sql = """
@@ -439,6 +448,7 @@ public final class RollbackManager {
         target.getInventory().setArmorContents(snapshot.armor());
 
         ItemStack[] offhand = snapshot.offhand();
+
         target.getInventory().setItemInOffHand(
                 offhand != null && offhand.length > 0 ? offhand[0] : null
         );
@@ -487,7 +497,24 @@ public final class RollbackManager {
     // =====================================================
 
     public boolean teleportToDeath(Player player, DeathInfo death) {
-        if (death == null || death.world() == null) {
+
+        if (player == null || death == null) {
+            return false;
+        }
+
+        if (!plugin.getConfig().getBoolean(
+                "rollback.teleport.enabled", true)) {
+            return false;
+        }
+
+        if (plugin.getConfig().getBoolean(
+                "rollback.teleport.require-permission", true)
+                && !player.hasPermission(
+                        "extraflagskuveru.rollback.teleport")) {
+            return false;
+        }
+
+        if (death.world() == null || death.world().isBlank()) {
             return false;
         }
 
@@ -506,8 +533,7 @@ public final class RollbackManager {
                 death.pitch()
         );
 
-        player.teleport(location);
-        return true;
+        return player.teleport(location);
     }
 
     // =====================================================
@@ -515,6 +541,7 @@ public final class RollbackManager {
     // =====================================================
 
     private byte[] serialize(ItemStack[] items) throws Exception {
+
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
         try (BukkitObjectOutputStream data =
@@ -526,6 +553,7 @@ public final class RollbackManager {
     }
 
     private ItemStack[] deserialize(byte[] bytes) throws Exception {
+
         if (bytes == null || bytes.length == 0) {
             return new ItemStack[0];
         }
