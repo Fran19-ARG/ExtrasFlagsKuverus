@@ -24,20 +24,28 @@ commands:
     permission: extraflagskuveru.pvp
 
   kuverumenu:
-    description: Menu de Kuveru
+    description: Menu principal de Kuveru
     aliases:
       - efkmenu
     permission: extraflagskuveru.menu
 
 permissions:
   extraflagskuveru.admin:
+    description: Administrar ExtraFlagsKuveru
     default: op
 
   extraflagskuveru.pvp:
+    description: Administrar recompensas PvP
     default: op
 
   extraflagskuveru.rollback:
+    description: Acceder y administrar el sistema Rollback
+    default: op
+
+  extraflagskuveru.rollback.teleport:
+    description: Teletransportarse a ubicaciones del historial de muertes
     default: op
 
   extraflagskuveru.menu:
+    description: Abrir el menu principal de Kuveru
     default: true
