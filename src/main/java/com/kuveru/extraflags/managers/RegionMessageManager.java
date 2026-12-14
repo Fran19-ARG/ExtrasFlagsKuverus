@@ -5,7 +5,6 @@ import com.kuveru.extraflags.ExtraFlagsKuveru;
 
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldguard.WorldGuard;
-import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import com.sk89q.worldguard.protection.ApplicableRegionSet;
 import com.sk89q.worldguard.protection.managers.RegionManager;
 import com.sk89q.worldguard.protection.regions.ProtectedRegion;
@@ -17,6 +16,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +29,8 @@ public final class RegionMessageManager {
 
     private final Map<UUID, String> lastRegion = new HashMap<>();
 
+    private BukkitTask task;
+
     public RegionMessageManager(ExtraFlagsKuveru plugin) {
         this.plugin = plugin;
     }
@@ -36,12 +38,16 @@ public final class RegionMessageManager {
     public void start() {
         if (!Bukkit.getPluginManager().isPluginEnabled("WorldGuard")) {
             plugin.getLogger().warning(
-                    "WorldGuard no está instalado. Los mensajes de regiones están desactivados."
+                    "WorldGuard no está instalado. Mensajes de regiones desactivados."
             );
             return;
         }
 
-        Bukkit.getScheduler().runTaskTimer(
+        if (task != null) {
+            task.cancel();
+        }
+
+        task = Bukkit.getScheduler().runTaskTimer(
                 plugin,
                 this::checkPlayers,
                 10L,
@@ -53,8 +59,19 @@ public final class RegionMessageManager {
         lastRegion.clear();
     }
 
+    public void stop() {
+        if (task != null) {
+            task.cancel();
+            task = null;
+        }
+
+        lastRegion.clear();
+    }
+
     private void checkPlayers() {
-        if (!plugin.getConfig().getBoolean("region-messages.enabled", true)) {
+        if (!plugin.getConfig().getBoolean(
+                "region-messages.enabled", true
+        )) {
             return;
         }
 
@@ -117,13 +134,11 @@ public final class RegionMessageManager {
         String path = "region-messages.regions." + region;
 
         String title = plugin.getConfig().getString(
-                path + ".title",
-                ""
+                path + ".title", ""
         );
 
         String subtitle = plugin.getConfig().getString(
-                path + ".subtitle",
-                ""
+                path + ".subtitle", ""
         );
 
         if (title.isEmpty() && subtitle.isEmpty()) {
