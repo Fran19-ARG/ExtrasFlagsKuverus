@@ -8,23 +8,17 @@ import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
+import org.bukkit.util.io.BukkitObjectInputStream;
+import org.bukkit.util.io.BukkitObjectOutputStream;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.Serializable;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-
-import org.bukkit.util.io.BukkitObjectInputStream;
-import org.bukkit.util.io.BukkitObjectOutputStream;
 
 public final class RollbackManager {
 
@@ -35,13 +29,8 @@ public final class RollbackManager {
         this.plugin = plugin;
         this.databaseUrl = "jdbc:sqlite:"
                 + plugin.getDataFolder().toPath().resolve("data.db").toAbsolutePath();
-
         initializeDatabase();
     }
-
-    // =========================================================
-    // BASE DE DATOS
-    // =========================================================
 
     private Connection getConnection() throws SQLException {
         return DriverManager.getConnection(databaseUrl);
@@ -96,13 +85,44 @@ public final class RollbackManager {
     }
 
     // =========================================================
-    // CAPTURA DEL INVENTARIO
+    // JUGADORES REGISTRADOS
     // =========================================================
 
-    /**
-     * Captura el inventario inmediatamente.
-     * Debe llamarse antes de que Minecraft procese la muerte.
-     */
+    public List<PlayerInfo> getRegisteredPlayers() throws SQLException {
+        List<PlayerInfo> players = new ArrayList<>();
+
+        String sql = """
+            SELECT player_uuid, MAX(player_name) AS player_name
+            FROM (
+                SELECT player_uuid, player_name FROM efk_rollback_backups
+                UNION
+                SELECT player_uuid, player_name FROM efk_rollback_deaths
+            )
+            GROUP BY player_uuid
+            ORDER BY player_name COLLATE NOCASE
+            """;
+
+        try (Connection connection = getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+
+            while (result.next()) {
+                players.add(new PlayerInfo(
+                        UUID.fromString(result.getString("player_uuid")),
+                        result.getString("player_name")
+                ));
+            }
+        }
+
+        return players;
+    }
+
+    public record PlayerInfo(UUID uuid, String name) {}
+
+    // =========================================================
+    // CAPTURA
+    // =========================================================
+
     public BackupSnapshot captureSnapshot(Player player) {
         PlayerInventory inventory = player.getInventory();
 
@@ -142,7 +162,6 @@ public final class RollbackManager {
                 statement.setString(3, reason);
                 statement.setBytes(4, serialized);
                 statement.setLong(5, snapshot.createdAt);
-
                 statement.executeUpdate();
 
                 try (ResultSet keys = statement.getGeneratedKeys()) {
@@ -152,8 +171,7 @@ public final class RollbackManager {
         } catch (Exception exception) {
             plugin.getLogger().severe(
                     "No se pudo guardar el backup de "
-                            + snapshot.playerName + ": "
-                            + exception.getMessage()
+                            + snapshot.playerName + ": " + exception.getMessage()
             );
         }
 
@@ -161,19 +179,16 @@ public final class RollbackManager {
     }
 
     // =========================================================
-    // HISTORIAL DE MUERTES
+    // MUERTES
     // =========================================================
 
-    /**
-     * Guarda el backup y lo vincula con la muerte.
-     * El snapshot debe haberse capturado antes de procesar la muerte.
-     */
     public long saveDeath(
             BackupSnapshot snapshot,
             String cause,
             Player attacker
     ) {
-        if (snapshot == null || snapshot.location == null) return -1;
+        if (snapshot == null || snapshot.location == null
+                || snapshot.location.getWorld() == null) return -1;
 
         long backupId = saveBackup(snapshot, "DEATH");
         if (backupId <= 0) return -1;
@@ -210,8 +225,7 @@ public final class RollbackManager {
         } catch (SQLException exception) {
             plugin.getLogger().severe(
                     "No se pudo guardar la muerte de "
-                            + snapshot.playerName + ": "
-                            + exception.getMessage()
+                            + snapshot.playerName + ": " + exception.getMessage()
             );
         }
 
@@ -219,7 +233,7 @@ public final class RollbackManager {
     }
 
     // =========================================================
-    // CONSULTAR BACKUPS
+    // CONSULTAS
     // =========================================================
 
     public List<BackupInfo> getBackups(UUID playerUuid) {
@@ -249,9 +263,7 @@ public final class RollbackManager {
             }
 
         } catch (SQLException exception) {
-            plugin.getLogger().severe(
-                    "Error consultando backups: " + exception.getMessage()
-            );
+            plugin.getLogger().severe("Error consultando backups: " + exception.getMessage());
         }
 
         return backups;
@@ -290,9 +302,7 @@ public final class RollbackManager {
             }
 
         } catch (SQLException exception) {
-            plugin.getLogger().severe(
-                    "Error consultando muertes: " + exception.getMessage()
-            );
+            plugin.getLogger().severe("Error consultando muertes: " + exception.getMessage());
         }
 
         return deaths;
@@ -322,40 +332,49 @@ public final class RollbackManager {
 
         } catch (Exception exception) {
             plugin.getLogger().severe(
-                    "No se pudo leer el backup " + backupId + ": "
-                            + exception.getMessage()
+                    "No se pudo leer el backup " + backupId + ": " + exception.getMessage()
             );
             return null;
         }
     }
 
     // =========================================================
-    // DEVOLVER OBJETOS SIN REEMPLAZAR EL INVENTARIO
+    // DEVOLUCIÓN
     // =========================================================
 
-    /**
-     * Añade los objetos del backup al inventario actual.
-     * No limpia ni reemplaza el inventario del jugador.
-     */
     public boolean returnObjects(Player target, long backupId) {
         BackupData backup = getBackupContents(backupId);
 
         if (backup == null || !backup.hasItems()) {
-            target.sendMessage("§cNo se pudo devolver el inventario: el backup está vacío o dañado.");
+            target.sendMessage("§cEl backup está vacío o dañado.");
             return false;
         }
 
+        // Comprobar primero que el backup exista y no se haya devuelto.
         try (Connection connection = getConnection()) {
             connection.setAutoCommit(false);
 
             try {
-                if (isAlreadyReturned(connection, backupId)) {
-                    connection.rollback();
-                    target.sendMessage("§cLos objetos de este backup ya fueron devueltos.");
-                    return false;
+                try (PreparedStatement check = connection.prepareStatement("""
+                    SELECT returned FROM efk_rollback_backups WHERE id = ?
+                    """)) {
+
+                    check.setLong(1, backupId);
+
+                    try (ResultSet result = check.executeQuery()) {
+                        if (!result.next() || result.getBoolean("returned")) {
+                            connection.rollback();
+                            target.sendMessage("§cEste backup ya fue devuelto.");
+                            return false;
+                        }
+                    }
                 }
 
-                // Se marca dentro de la transacción para impedir dos devoluciones simultáneas.
+                /*
+                 * Se reserva la devolución antes de entregar.
+                 * Si el servidor se cierra durante esta operación,
+                 * el registro debe revisarse antes de reintentar.
+                 */
                 try (PreparedStatement update = connection.prepareStatement("""
                     UPDATE efk_rollback_backups
                     SET returned = 1
@@ -386,65 +405,31 @@ public final class RollbackManager {
             return false;
         }
 
-        // Nunca se vacía el inventario actual.
-        for (ItemStack item : backup.storage) {
-            giveOrDrop(target, item);
-        }
-
-        for (ItemStack item : backup.armor) {
-            giveOrDrop(target, item);
-        }
-
+        for (ItemStack item : backup.storage) giveOrDrop(target, item);
+        for (ItemStack item : backup.armor) giveOrDrop(target, item);
         giveOrDrop(target, backup.offhand);
 
         target.updateInventory();
         return true;
     }
 
-    private boolean isAlreadyReturned(Connection connection, long backupId)
-            throws SQLException {
-
-        try (PreparedStatement statement = connection.prepareStatement("""
-            SELECT returned
-            FROM efk_rollback_backups
-            WHERE id = ?
-            """)) {
-
-            statement.setLong(1, backupId);
-
-            try (ResultSet result = statement.executeQuery()) {
-                return !result.next() || result.getBoolean("returned");
-            }
-        }
-    }
-
     private void giveOrDrop(Player player, ItemStack item) {
         if (item == null || item.getType().isAir()) return;
 
-        ItemStack clone = item.clone();
-
-        var leftovers = player.getInventory().addItem(clone);
+        var leftovers = player.getInventory().addItem(item.clone());
 
         for (ItemStack leftover : leftovers.values()) {
-            player.getWorld().dropItemNaturally(
-                    player.getLocation(),
-                    leftover
-            );
+            player.getWorld().dropItemNaturally(player.getLocation(), leftover);
         }
     }
 
     // =========================================================
-    // RESTAURAR BACKUP COMPLETO
+    // RESTAURACIÓN COMPLETA
     // =========================================================
 
-    /**
-     * Restauración completa para administración.
-     * A diferencia de returnObjects(), reemplaza el inventario.
-     */
     public boolean restore(Player admin, Player target, long backupId) {
         BackupData backup = getBackupContents(backupId);
 
-        // Validar ANTES de modificar el inventario.
         if (backup == null || !backup.hasItems()) {
             admin.sendMessage("§cRestauración cancelada: backup vacío o dañado.");
             return false;
@@ -475,12 +460,7 @@ public final class RollbackManager {
         return true;
     }
 
-    private void logRestore(
-            Player admin,
-            Player target,
-            long backupId,
-            String action
-    ) {
+    private void logRestore(Player admin, Player target, long backupId, String action) {
         try (Connection connection = getConnection();
              PreparedStatement statement = connection.prepareStatement("""
                 INSERT INTO efk_rollback_restore_log
@@ -494,19 +474,15 @@ public final class RollbackManager {
             statement.setLong(4, backupId);
             statement.setString(5, action);
             statement.setLong(6, System.currentTimeMillis());
-
             statement.executeUpdate();
 
         } catch (SQLException exception) {
-            plugin.getLogger().severe(
-                    "No se pudo registrar la restauración: "
-                            + exception.getMessage()
-            );
+            plugin.getLogger().severe("No se pudo registrar la restauración: " + exception.getMessage());
         }
     }
 
     // =========================================================
-    // TELETRANSPORTE A LA MUERTE
+    // TELETRANSPORTE
     // =========================================================
 
     public boolean teleportToDeath(Player player, DeathInfo death) {
@@ -516,16 +492,11 @@ public final class RollbackManager {
         if (world == null) return false;
 
         Location location = new Location(
-                world,
-                death.x(),
-                death.y(),
-                death.z(),
-                death.yaw(),
-                death.pitch()
+                world, death.x(), death.y(), death.z(),
+                death.yaw(), death.pitch()
         );
 
-        player.teleport(location);
-        return true;
+        return player.teleport(location);
     }
 
     // =========================================================
@@ -535,27 +506,19 @@ public final class RollbackManager {
     private byte[] serialize(BackupData backup) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
 
-        try (BukkitObjectOutputStream stream =
-                     new BukkitObjectOutputStream(output)) {
+        try (BukkitObjectOutputStream stream = new BukkitObjectOutputStream(output)) {
             stream.writeObject(backup);
         }
 
         return output.toByteArray();
     }
 
-    private Object deserialize(byte[] data)
-            throws IOException, ClassNotFoundException {
-
+    private Object deserialize(byte[] data) throws IOException, ClassNotFoundException {
         try (BukkitObjectInputStream stream =
-                     new BukkitObjectInputStream(
-                             new ByteArrayInputStream(data))) {
+                     new BukkitObjectInputStream(new ByteArrayInputStream(data))) {
             return stream.readObject();
         }
     }
-
-    // =========================================================
-    // UTILIDADES
-    // =========================================================
 
     private ItemStack[] cloneItems(ItemStack[] items) {
         if (items == null) return null;
@@ -574,11 +537,10 @@ public final class RollbackManager {
     }
 
     // =========================================================
-    // CLASES DE DATOS
+    // DATOS
     // =========================================================
 
     public static final class BackupSnapshot {
-
         private final UUID playerUuid;
         private final String playerName;
         private final ItemStack[] storage;
@@ -615,19 +577,11 @@ public final class RollbackManager {
         }
 
         private BackupData toBackupData() {
-            return new BackupData(
-                    storage,
-                    armor,
-                    offhand,
-                    level,
-                    exp,
-                    totalExperience
-            );
+            return new BackupData(storage, armor, offhand, level, exp, totalExperience);
         }
     }
 
     public static final class BackupData implements Serializable {
-
         private static final long serialVersionUID = 1L;
 
         private final ItemStack[] storage;
@@ -654,10 +608,9 @@ public final class RollbackManager {
         }
 
         public boolean hasItems() {
-            if (containsItems(storage)) return true;
-            if (containsItems(armor)) return true;
-
-            return offhand != null && !offhand.getType().isAir();
+            return containsItems(storage)
+                    || containsItems(armor)
+                    || (offhand != null && !offhand.getType().isAir());
         }
 
         private boolean containsItems(ItemStack[] items) {
@@ -670,17 +623,9 @@ public final class RollbackManager {
             return false;
         }
 
-        public ItemStack[] getStorage() {
-            return storage;
-        }
-
-        public ItemStack[] getArmor() {
-            return armor;
-        }
-
-        public ItemStack getOffhand() {
-            return offhand;
-        }
+        public ItemStack[] getStorage() { return storage; }
+        public ItemStack[] getArmor() { return armor; }
+        public ItemStack getOffhand() { return offhand; }
     }
 
     public record BackupInfo(
