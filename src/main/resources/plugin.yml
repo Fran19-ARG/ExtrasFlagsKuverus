@@ -21,7 +21,6 @@ commands:
   efkpvp:
     description: Gestion de recompensas PvP y Rollback
     usage: /efkpvp
-    permission: extraflagskuveru.pvp
 
   kuverumenu:
     description: Menu principal de Kuveru
