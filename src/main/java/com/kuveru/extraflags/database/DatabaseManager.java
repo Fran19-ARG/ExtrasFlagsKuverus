@@ -12,51 +12,42 @@ import java.sql.Statement;
 public final class DatabaseManager {
 
     private final JavaPlugin plugin;
-
     private File databaseFile;
-    private boolean opened = false;
+    private boolean opened;
 
     public DatabaseManager(JavaPlugin plugin) {
         this.plugin = plugin;
     }
 
-    /**
-     * Inicializa SQLite y crea las tablas necesarias.
-     */
     public synchronized void open() throws SQLException {
-
         if (opened) {
             return;
         }
 
-        if (!plugin.getDataFolder().exists()
-                && !plugin.getDataFolder().mkdirs()) {
-            throw new SQLException(
-                    "No se pudo crear la carpeta de datos del plugin."
-            );
+        File folder = plugin.getDataFolder();
+
+        if (!folder.exists() && !folder.mkdirs()) {
+            throw new SQLException("No se pudo crear la carpeta de datos.");
         }
 
-        databaseFile = new File(
-                plugin.getDataFolder(),
-                "data.db"
-        );
+        // Se conserva data.db para no crear otra base de datos
+        // y dejar atrás las recompensas existentes.
+        databaseFile = new File(folder, "data.db");
 
         try (Connection connection = DriverManager.getConnection(
-                "jdbc:sqlite:" + databaseFile.getAbsolutePath()
-        )) {
+                "jdbc:sqlite:" + databaseFile.getAbsolutePath())) {
 
             try (Statement statement = connection.createStatement()) {
-
                 statement.execute("PRAGMA journal_mode=WAL");
                 statement.execute("PRAGMA busy_timeout=5000");
                 statement.execute("PRAGMA foreign_keys=ON");
 
                 statement.executeUpdate(
                         "CREATE TABLE IF NOT EXISTS rewards (" +
-                                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                                "winner TEXT NOT NULL, " +
-                                "loser TEXT NOT NULL, " +
-                                "item BLOB NOT NULL, " +
+                                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                                "winner TEXT NOT NULL," +
+                                "loser TEXT NOT NULL," +
+                                "item BLOB NOT NULL," +
                                 "created_at INTEGER NOT NULL" +
                                 ")"
                 );
@@ -68,9 +59,9 @@ public final class DatabaseManager {
 
                 statement.executeUpdate(
                         "CREATE TABLE IF NOT EXISTS history (" +
-                                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
-                                "winner TEXT NOT NULL, " +
-                                "loser TEXT NOT NULL, " +
+                                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                                "winner TEXT NOT NULL," +
+                                "loser TEXT NOT NULL," +
                                 "created_at INTEGER NOT NULL" +
                                 ")"
                 );
@@ -78,20 +69,12 @@ public final class DatabaseManager {
         }
 
         opened = true;
-
-        plugin.getLogger().info(
-                "Base de datos SQLite inicializada correctamente: "
-                        + databaseFile.getName()
-        );
+        plugin.getLogger().info("Base de datos SQLite inicializada correctamente.");
     }
 
-
     public synchronized Connection connection() throws SQLException {
-
         if (!opened || databaseFile == null) {
-            throw new SQLException(
-                    "La base de datos no está inicializada."
-            );
+            throw new SQLException("La base de datos no está inicializada.");
         }
 
         Connection connection = DriverManager.getConnection(
@@ -109,13 +92,9 @@ public final class DatabaseManager {
         return connection;
     }
 
-
     public synchronized void close() {
-
+        // Las conexiones se abren y cierran individualmente.
         opened = false;
-
-        plugin.getLogger().info(
-                "Acceso a SQLite cerrado correctamente."
-        );
+        plugin.getLogger().info("Acceso a SQLite cerrado.");
     }
 }
